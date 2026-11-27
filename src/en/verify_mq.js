@@ -1,1 +1,1 @@
-Lab.verify({ mq: ['model', 'A conceptual model (not checked against a real message queue)'] });
+Lab.verify({ mq: ['run', 'All 36 combinations were run and checked: the order server and the email server on Spring Boot 4.1.1 (the methods on the screen compiled as they are), and for the queue approach RabbitMQ 4.4.1 (Docker rabbitmq:4) with Spring AMQP 4.1.1. The response times are values measured on this computer'] });

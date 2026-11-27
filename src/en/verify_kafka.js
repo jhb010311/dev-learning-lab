@@ -1,1 +1,1 @@
-Lab.verify({ kafka: ['doc', 'Checked against the official Apache Kafka documentation'] });
+Lab.verify({ kafka: ['run', 'All 324 combinations were run on Apache Kafka 4.1.1 (Docker apache/kafka:4.1.1) with kafka-clients 4.2.1 and checked (time converted to counts, default assignor range)'] });

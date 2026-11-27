@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=fa981c69c2">
+<link rel="stylesheet" href="../../app.css?v=4c16fc266a">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -32,9 +32,9 @@
 <h1>Indexes and full table scans</h1>
 <p><b>Why is the index not used even though it exists?</b></p>
 <p><b>Why it exists</b> — Without something arranged separately, even if only a few rows match the condition, the database must check every row one by one, so lookups get slower as the table grows. An index builds a B-tree from the values of a column and lets the search narrow down from the top, so that even with 10 million rows it finds the position of the wanted row after only a few levels.</p>
-<p><b>Where it's used today</b> — Create it on columns that often appear in WHERE, JOIN, and ORDER BY, such as finding a member by email, looking up an order by order number, and cutting an order list by period. MySQL and PostgreSQL create an index automatically for a primary key and a UNIQUE constraint. For a column with few distinct values, where each value matches about half of the rows, the optimizer tends to choose a full table scan even if there is an index, so the effect is small.</p>
+<p><b>Where it's used today</b> — Create it on columns that often appear in WHERE, JOIN, and ORDER BY, such as finding a member by email, looking up an order by order number, and cutting an order list by period. MySQL and PostgreSQL create an index automatically for a primary key and a UNIQUE constraint. For a column with few distinct values, where any value you look up matches about half of the rows, the number of rows to read hardly decreases even through an index, so the benefit is small.</p>
 <p>There are two ways to find the rows that match a condition: read the table from beginning to end (a full table scan), or find the positions in an index and read only those rows. Which one is cheaper depends on the share of rows the condition matches, and the optimizer chooses by looking at statistics.</p>
-<p>Conceptual model · A cost model fitted to a rule of thumb</p>
+<p>Checked against real execution · All 54 combinations run on MySQL 8.4 and compared (plans, Handler_read counters, and optimizer cost estimates)</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Index</dt>
@@ -59,31 +59,32 @@
 <li><b>Default settings</b> — Of 100,000 rows, only 0.1% match the condition. The index reads only 100 rows.</li>
 <li><b>Same query, no index</b> — To find 100 rows, it reads all 100,000 rows.</li>
 <li><b>When half the rows match</b> — Even with an index, the optimizer chooses a full table scan.</li>
-<li><b>Forcing the index anyway</b> — It actually costs more.</li>
-<li><b>Near the boundary: 20% and 30%</b> — Run it at 20%, then change to 30% and compare.</li>
-<li><b>No index on 10,000,000 rows</b> — It gets slower in proportion to the extra rows.</li>
+<li><b>Forcing the index anyway</b> — It reads only half the rows, but the cost the optimizer calculated is higher than for a full table scan.</li>
+<li><b>Near the boundary: 10% and 20%</b> — Run it at 10%, then change to 20% and compare.</li>
+<li><b>No index on 10,000,000 rows</b> — The rows read grow in proportion to the extra rows.</li>
+<li><b>More rows move the boundary</b> — At 10% the index was chosen with 100,000 rows, but with 10,000,000 rows a full table scan is chosen.</li>
 </ul>
 <h2>Running with the default settings</h2>
 <ol>
-<li>The query arrives. The optimizer looks at statistics to decide how to run it. The table has about 100,000 rows, and the optimizer expects the condition status = 'CANCELED' to match about 100 rows (0.1%).</li>
-<li>Method 1, full table scan: read the table from beginning to end, in order, and check the condition on each row. It reads 100,000 rows. Reading in order is cheap per row. Estimated cost: 100,000.</li>
-<li>Method 2, index: find the positions of the 100 matching entries in the index, then go to the table one entry at a time to read the other columns. It reads fewer rows, but each one means jumping to a different place in the table, so the cost per row is higher (assumed here to be 4 times as much). Estimated cost: 402.</li>
-<li>The optimizer chooses the method with the lower cost: the index.</li>
-<li>Starting from the root of the index (a B-tree), it goes down 2 levels to find the first position that matches the condition. At each level, it narrows the range among the sorted keys. Even with 100,000 rows, 2 levels are enough to get there.</li>
-<li>From that position, it reads along the index to collect the 100 matching entries, and for each entry it reads the row from the table. The rows that do not match the condition were never read.</li>
+<li>The query arrives. The orders table has 100,000 rows and amount is spread evenly from 0 to 99,999, so the condition amount &lt; 100 matches 100 rows (0.1%). The optimizer does not know this in advance, so it decides how to run the query from estimates based on statistics.</li>
+<li>Method 1, full table scan: read the table from beginning to end, in order, and check the condition on each row. In the statistics the table has about 99,960 rows. Reading in order is cheap per row. The estimated cost MySQL calculated is 10,106.</li>
+<li>Method 2, index: find the matching entries in the index, then go to the table one entry at a time to read the other columns. It reads fewer rows, but each one means jumping to a different place in the table, so the cost per row is higher. MySQL looked into the index and estimated that about 100 rows match the condition, and calculated an estimated cost of 48.</li>
+<li>The optimizer chooses the method with the lower estimated cost: the index.</li>
+<li>Starting from the root of the index (a B-tree), it goes down to a leaf to find the first position that matches the condition. In each page, it narrows the range among the sorted keys. This index has 100,000 entries and its height is 2. Reading 2 pages is enough to get there.</li>
+<li>From that position, it reads along the index to collect the matching entries (100 in all), and for each entry it reads the row from the table. The rows that do not match the condition were never read.</li>
 </ol>
 <h3>Result of this run</h3>
 <ul>
-<li>The lower the share of matching rows (the better the selectivity), the greater the benefit of the index. A full table scan would have cost 100,000, about 249 times as much.</li>
+<li>The lower the share of matching rows (the better the selectivity), the greater the benefit of the index. A full table scan would have had to read 100,000 rows, but the index read only 100. The estimated costs the optimizer calculated are also 10,106 for the full table scan and 48 for the index.</li>
 </ul>
 <h2>Code</h2>
-<pre>CREATE INDEX idx_orders_status ON orders (status);
+<pre>CREATE INDEX idx_orders_amount ON orders (amount);
 
 SELECT *
   FROM orders
- WHERE status = 'CANCELED';   -- 0.1% of all rows</pre>
+ WHERE amount &lt; 100;   -- 0.1% of all rows</pre>
 <h2>Assumptions of this model</h2>
-<p>The costs are a simple model made to show the relationship. The cost of reading one row in order is assumed to be 1, and the cost of reading one row from the table through the index is assumed to be 4. With this ratio, a full table scan becomes better when more than about 25% of the rows match, which is fitted to the rule of thumb often given in books about MySQL that a full table scan is better when more than 20 to 25% of all rows match. The real optimizer calculates in more detail, using the number of pages, the share that is already in memory, column statistics, and so on, so the boundary differs from case to case. The number of B-tree levels is calculated by assuming that a node holds 500 keys. If you select only columns that are in the index instead of SELECT *, the query does not need to go to the table, and the calculation changes. This is covered in the &quot;Composite and covering indexes&quot; lab.</p>
+<p>All 54 combinations were run on MySQL 8.4.11, with the orders table created anew for each table size, and compared with this lab. amount was spread evenly from 0 to 99,999, so that the condition amount &lt; share × 1,000 matches exactly that share of the rows. The method chosen is the type and key shown by EXPLAIN, and rows read are the Handler_read_% values shown by SHOW SESSION STATUS after the query ran to the end (for a full table scan, Handler_read_rnd_next minus the one last call that detects the end, and for the index, Handler_read_next). The estimated costs and estimated row counts are the values MySQL calculated in the verification environment, rounded to integers and copied as they are. When the index exists, the two costs are the cost of table_scan and of range_scan_alternatives in range_analysis of the optimizer trace, and when there is no index, the cost of the full table scan is query_cost from EXPLAIN FORMAT=JSON. These values changed a little from run to run when the statistics were collected again or when different data was in the buffer pool, and the share from which a full table scan is chosen also depends on the environment. In the verification environment (a 128MB buffer pool), a full table scan was chosen from 30% with 1,000 rows, from 20% with 100,000 rows, and from 10% with 10,000,000 rows. For a wide range, MySQL estimated more matching rows than there really were (38,342 rows for the 20,000 rows that are 20% of 100,000 rows), and with 10,000,000 rows, where the table is larger than the buffer pool, it calculated a higher cost for reading one row through the index. With FORCE INDEX, MySQL 8.4 treats a full table scan as very expensive and also skips estimating the number of rows in the range. The height of the index was checked by reading PAGE_LEVEL of the root page from the data file (1 for 1,000 rows, 2 for 100,000 rows, and 3 for 10,000,000 rows). Execution times were measured once: reading 50% of 10,000,000 rows took about 5 seconds with a full table scan and about 408 seconds with FORCE INDEX, and at 20% it took about 4 seconds and about 9 seconds. The times changed a lot from run to run, depending on the state of the buffer pool. With an equality condition instead of a range condition, the result is different. When an index is created on a status column that has only two values, each in half of the rows, and the query uses status = 'CANCELED', MySQL 8.4 chose the index (type ref), not a full table scan, at all three table sizes. If you select only columns that are in the index instead of SELECT *, the query does not need to go to the table, and the calculation changes. This is covered in the &quot;Composite and covering indexes&quot; lab.</p>
 <p>Previous lab: <a href="../../lab/btree/">Binary search and B-trees</a> · Next lab: <a href="../../lab/compidx/">Composite and covering indexes</a></p>
   </div>
 
@@ -176,6 +177,6 @@ SELECT *
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=fa981c69c2"></script>
+<script src="../../app.js?v=4c16fc266a"></script>
 </body>
 </html>

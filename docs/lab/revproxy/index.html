@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=e2cdde2d95">
+<link rel="stylesheet" href="../../app.css?v=6637e6cb7c">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 애플리케이션 서버가 인터넷에 바로 나서면 서버마다 인증서를 두고 HTTPS를 처리해야 하고, 여러 대로 늘렸을 때 요청을 나눠 줄 곳도 따로 없다. 리버스 프록시는 바깥 연결을 한곳에서 받아 HTTPS 암호화를 풀고 뒤의 서버들로 나눠 넘겨서, 인증서 관리와 요청 나누기를 서버들 앞의 한 자리로 모은다.</p>
 <p><b>지금 어디에 쓰나</b> — 스프링 부트 서버 앞에 nginx나 클라우드 로드 밸런서를 두어 HTTPS 처리와 요청 나누기를 맡기는 구성이 흔하다. nginx는 proxy_set_header로 X-Forwarded-For와 X-Forwarded-Proto를 붙이고, 스프링 부트는 application.properties의 server.forward-headers-strategy로 그 헤더를 읽게 한다. 그러면 접속 기록, 주소별 요청 수 제한, https:// 리다이렉트 주소를 만드는 코드가 request.getRemoteAddr()와 request.getScheme()만 불러도 원래 클라이언트의 값을 얻는다.</p>
 <p>프록시는 요청을 대신 받아 다른 곳으로 넘겨 주는 중간 서버입니다. 클라이언트 쪽에 서서 클라이언트를 대신하면 포워드 프록시, 서버 쪽에 서서 서버를 대신하면 리버스 프록시입니다. 이 실습은 리버스 프록시로 가장 흔히 쓰는 nginx를 스프링 부트 서버 앞에 둡니다. 서버와 실제로 TCP 연결을 맺는 것은 nginx라서 톰캣이 보는 연결 상대는 nginx의 주소입니다. 그래서 nginx가 원래 주소와 프로토콜을 X-Forwarded-For, X-Forwarded-Proto 헤더로 전하고, 스프링 부트는 server.forward-headers-strategy 설정에 따라 그 헤더를 읽어 request.getRemoteAddr()와 request.getScheme()의 값을 바꿉니다. 이 헤더는 클라이언트도 마음대로 써넣을 수 있다는 점이 함정입니다.</p>
-<p>일부만 실행으로 확인 · 스프링 부트 쪽은 실제 스프링 부트 4.1.1(내장 톰캣 11.0.24)에 화면의 컨트롤러를 그대로 컴파일해 none·native·framework·설정 안 함으로 띄우고 32가지 조합을 실행해 다섯 열을 대조. nginx는 실행하지 않았고 설정은 nginx 문서(ngx_http_proxy_module)와 대조, 실행에서는 문서대로 헤더를 붙이는 Node 프록시가 nginx 역할을 대신함</p>
+<p>실행으로 대조 · 실제 nginx 1.27.5(nginx:1.27-alpine 이미지)에 화면의 nginx 설정을 넣고(생략한 인증서 줄만 채움), 화면의 컨트롤러를 그대로 컴파일한 실제 스프링 부트 4.1.1(내장 톰캣 11.0.24)을 none·native·framework·설정 안 함으로 띄워, Docker에서 화면의 주소 그대로(클라이언트 203.0.113.7, nginx 10.0.0.5) 32가지 조합을 실행해 다섯 열을 대조(internal-proxies는 기본값, verify/net/cmp_revproxy.js)</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>리버스 프록시</dt>
@@ -120,7 +120,7 @@ public class WhoAmIController {
     }
 }</pre>
 <h2>이 모형의 전제</h2>
-<p>뒤쪽은 실제 스프링 부트 4.1.1(내장 톰캣 11.0.24, 스프링 프레임워크 7.0.9)로 실행했습니다. 화면의 WhoAmIController 글을 그대로 컴파일해 server.forward-headers-strategy를 none, native, framework로 바꿔 띄우고(직접 split하는 컨트롤러는 none으로), 32가지 조합에서 톰캣에 도착한 헤더와 컨트롤러가 돌려준 값을 기록해 다섯 열이 모두 모형과 같은 것을 확인했습니다. 설정을 아예 적지 않은 서버도 none과 같은 값을 돌려줬고, native일 때만 톰캣에 RemoteIpValve가, framework일 때만 ForwardedHeaderFilter가 등록된 것도 확인했습니다. 앞단의 nginx는 이 컴퓨터에 없어 실행하지 않았습니다. 대신 Node.js 24로 만든 작은 프록시가 nginx 문서(ngx_http_proxy_module)에 적힌 대로 헤더를 붙이게 해서 nginx 역할을 대신했습니다. $proxy_add_x_forwarded_for는 받은 X-Forwarded-For 뒤에 $remote_addr를 쉼표로 덧붙인 값이고 받은 헤더가 없으면 $remote_addr와 같다는 것, proxy_set_header 줄이 없으면 Host와 Connection만 바꾸고 나머지 요청 헤더는 그대로 넘긴다는 것은 문서 기준입니다. 실행은 한 컴퓨터의 루프백 주소(클라이언트 127.0.0.10, 프록시 127.0.0.20, 서버 127.0.0.30)로 했고, 화면의 주소(203.0.113.7과 198.51.100.99는 문서 예시용, 10.0.0.x는 사설망)는 그것을 바꿔 적은 것입니다. 스프링 부트 4.1.1의 internal-proxies 기본값은 10.0.0.0/8, 192.168.0.0/16, 127.0.0.0/8 같은 사설·루프백 주소 범위의 목록이라 루프백인 클라이언트도 믿습니다. 그래서 실행에서는 internal-proxies를 프록시 주소(127.0.0.20) 하나로 좁혀 &quot;nginx(10.0.0.5)는 믿고 클라이언트(203.0.113.7)는 믿지 않는&quot; 화면의 상황을 만들었고, 기본값이 10.0.0.5는 믿고 203.0.113.7과 198.51.100.99는 믿지 않는 것을 같은 실행에서 확인했습니다. 스프링 부트는 Kubernetes 같은 클라우드 플랫폼을 알아보면 이 설정의 기본값을 native로 바꾸는데, 이 실습은 그렇지 않은 경우만 다룹니다. X-Forwarded-For와 X-Forwarded-Proto는 표준이 아니라 널리 쓰이는 관례이고, 같은 정보를 전하는 표준 헤더로 Forwarded(RFC 7239)가 있습니다. 포워드 프록시, 프록시가 여러 대 이어진 경우, 로드밸런서의 분산은 다루지 않았습니다.</p>
+<p>앞단은 실제 nginx 1.27.5, 뒤쪽은 실제 스프링 부트 4.1.1(내장 톰캣 11.0.24, 스프링 프레임워크 7.0.9)로 32가지 조합을 모두 실행했습니다. 화면의 nginx 설정(server 블록)을 그대로 nginx.conf의 http 블록에 넣었고, 바꾼 곳은 화면에서 생략한 인증서 설정 자리에 ssl_certificate와 ssl_certificate_key 두 줄을 넣은 것 하나입니다(openssl로 만든 시험용 인증서, 이름 shop.example). 덧붙인 것은 화면에 없는 테두리(events 블록과 http 블록의 중괄호)와 기록을 남기는 줄(error_log, log_format, access_log)입니다. 스프링 부트는 화면의 WhoAmIController 글을 그대로 컴파일하고, 화면의 application.properties 줄(server.forward-headers-strategy=none, native, framework)을 그대로 파일로 써서 띄웠습니다(직접 split하는 컨트롤러는 none으로). 톰캣에 도착한 헤더와 컨트롤러가 돌려준 값을 기록해 다섯 열이 모두 모형과 같은 것을 확인했습니다(verify/net/cmp_revproxy.js, 일치 32 / 32). 톰캣에 도착한 헤더는 none으로 띄운 서버에서 읽었습니다. 설정을 아예 적지 않은 서버도 none과 같은 값을 돌려줬고, native일 때만 톰캣에 RemoteIpValve가, framework일 때만 ForwardedHeaderFilter가 등록된 것도 확인했습니다. 주소는 화면과 실행이 같습니다. 이 PC의 Docker 29.8.1에 네트워크 둘을 만들었습니다. 바깥 네트워크는 문서용 주소 범위 203.0.113.0/24, 내부망은 사설 주소 범위 10.0.0.0/24입니다. 클라이언트는 바깥 네트워크의 203.0.113.7인 컨테이너에서 curl 8.12.1로 요청했고, nginx(nginx:1.27-alpine 이미지)는 내부망의 10.0.0.5와 바깥 네트워크의 주소를 함께 가진 컨테이너, 스프링 부트(eclipse-temurin:21-jre 이미지의 자바 21.0.13)는 내부망에서 이름이 app인 컨테이너(10.0.0.8)입니다. 클라이언트의 shop.example은 10.0.0.5를 가리키게 했고, 그 주소로 가는 길은 nginx 컨테이너의 바깥쪽 주소로 잡았습니다. 그래서 클라이언트는 10.0.0.5의 443 포트에 HTTPS(TLS 1.3)로 연결해 시험용 인증서를 검증했고, nginx가 본 연결 상대($remote_addr)는 203.0.113.7, 톰캣이 본 연결 상대는 10.0.0.5였습니다. 스프링 부트에 바로 연결하는 조합에서는 nginx를 없애고 스프링 부트 컨테이너를 바깥 네트워크에도 붙여, 클라이언트가 그 8080 포트에 바로 연결했습니다. server.tomcat.remoteip.internal-proxies는 따로 정하지 않고 스프링 부트 4.1.1의 기본값으로 실행했습니다. 기본값은 10.0.0.0/8, 192.168.0.0/16, 127.0.0.0/8 같은 사설·루프백 주소 범위의 목록이라 10.0.0.5는 믿고 203.0.113.7과 198.51.100.99는 믿지 않습니다. nginx 1.27.5는 뒤쪽에 HTTP/1.0과 Connection: close로 요청을 넘겼고, proxy_set_header 줄이 없는 설정에서는 Host를 app:8080($proxy_host)으로 바꾸고 X-Forwarded-For 같은 나머지 요청 헤더는 그대로 넘겼습니다. $proxy_add_x_forwarded_for가 받은 X-Forwarded-For 뒤에 $remote_addr를 쉼표로 덧붙인 값이고 받은 헤더가 없으면 $remote_addr와 같다는 것도 nginx의 access_log와 톰캣에 도착한 헤더로 확인했습니다. 화면의 주소(203.0.113.7과 198.51.100.99는 문서 예시용, 10.0.0.x는 사설망)는 실제 인터넷의 주소가 아니고, 이 실행의 클라이언트와 nginx, 스프링 부트는 서로 다른 기계가 아니라 같은 PC 안의 서로 다른 컨테이너입니다. 스프링 부트는 Kubernetes 같은 클라우드 플랫폼을 알아보면 이 설정의 기본값을 native로 바꾸는데, 이 실습은 그렇지 않은 경우만 다룹니다. X-Forwarded-For와 X-Forwarded-Proto는 표준이 아니라 널리 쓰이는 관례이고, 같은 정보를 전하는 표준 헤더로 Forwarded(RFC 7239)가 있습니다. 포워드 프록시, 프록시가 여러 대 이어진 경우, 로드밸런서의 분산은 다루지 않았습니다.</p>
 <p>앞 실습: <a href="../../lab/scale/">로드밸런서와 스케일 아웃</a> · 다음 실습: <a href="../../lab/cdn/">CDN</a></p>
   </div>
 
@@ -213,6 +213,6 @@ public class WhoAmIController {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=e2cdde2d95"></script>
+<script src="../../app.js?v=6637e6cb7c"></script>
 </body>
 </html>

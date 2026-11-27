@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=fa981c69c2">
+<link rel="stylesheet" href="../../app.css?v=4c16fc266a">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — With only indexes made separately for each column, for a query with several conditions the DB usually narrows the range using just one of them, and must filter by the other conditions by reading the found rows one by one. A composite index ties the columns used together into one index in a fixed order, so that the range is narrowed by several conditions at once, and a query that selects only those columns is answered by reading only the index.</p>
 <p><b>Where it's used today</b> — It is created for list queries in which the same combination of conditions and sorting recurs, such as &quot;one member's paid orders, most recent first&quot;. It is usual to put columns compared with equality first and columns used for range conditions or sorting after them. When the combinations of conditions vary so much that one order cannot fit them all, indexes are created only for the frequently used combinations, and you also weigh that more indexes make writes slower.</p>
 <p>An index on several columns is sorted by the first column, then by the next column, and so on. So the WHERE conditions must start from the first column to narrow the search range, and once a range condition is reached, the columns after it cannot be used to narrow the range. When every column the query reads is in the index, so that the table does not have to be visited, the index is called a covering index for that query.</p>
-<p>Checked against documentation and standards · The official MySQL documentation</p>
+<p>Checked against real execution · All 32 combinations run on MySQL 8.4 and compared (EXPLAIN and Handler_read counters)</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Composite index and leftmost prefix</dt>
@@ -59,7 +59,8 @@
 <li><b>Leaving out the middle-column condition</b> — Only the first column is used, and the date condition filters entries while the index is being read.</li>
 <li><b>Range-condition column in the middle</b> — (member_id, created_at, status). The status after the range cannot narrow the range.</li>
 <li><b>Selecting only columns in the index</b> — The query reads only the index and never goes to the table (covering index).</li>
-<li><b>Selecting only index columns, with no first-column condition</b> — It cannot narrow the range, but it scans the whole index instead of the table.</li>
+<li><b>Selecting only index columns, with no first-column condition</b> — MySQL 8.4 skips from one member_id value to the next and reads only the status range in each (skip scan).</li>
+<li><b>Too many values in the skipped column</b> — There are too many groups of values to skip, so it scans the whole index instead of using a skip scan.</li>
 </ul>
 <h2>Running with the default settings</h2>
 <ol>
@@ -83,7 +84,7 @@ SELECT *
    AND status = 'PAID'
    AND created_at &gt;= '2026-09-01';</pre>
 <h2>Assumptions of this model</h2>
-<p>This is a calculation that assumes that, in a table of 1,000,000 rows, member_id = 7 matches 0.1% of all rows, status = 'PAID' matches 50%, and the date condition matches 10%. The rules that index columns must be used from the left and that the columns after a range condition cannot narrow the search range follow the description of composite indexes in the official MySQL documentation. Filtering conditions at the index stage after the order has been broken (Using index condition) is the index condition pushdown behavior of MySQL. The real optimizer may choose a different plan depending on statistics, and here it is assumed that this index is used. This was not checked against the EXPLAIN output of a real database.</p>
+<p>All 32 combinations were run on MySQL 8.4.11 against an orders table with 1,000,000 rows and compared with this lab. In the data, 1,000 members have 1,000 rows each (member_id = 7 is 0.1% of all rows), status has three values and 'PAID' is 50%, and 10% of the rows match the date condition, and the three conditions were made independent of each other. type and Extra are exactly what EXPLAIN showed. The amounts read are the Handler_read_% values shown by SHOW SESSION STATUS after each query ran to the end. Index entries read is Handler_read_next, and for the combinations with Using index condition (index condition pushdown) in Extra it is the value measured by running the query once more with the same plan and this feature turned off. With it turned on, only the entries that remain after filtering at the index stage are counted, and that remaining number is the table rows read. For the combinations with Using index in Extra the table is not read, so the table rows read are 0, and for a full table scan it is Handler_read_rnd_next minus the one last call that detects the end. The optimizer chooses a skip scan by calculating costs, so the result depends on the data distribution and the MySQL version. With this data it chose a skip scan in six combinations that select only columns in the index, and in the two combinations where created_at, which has many values, would have to be skipped, it compared the costs and did not choose it (checked with the optimizer trace). With the order (member_id, created_at, status) and all three conditions, key_len in EXPLAIN is 51, which includes status, but the index entries actually read were the 100 that match the member_id and created_at conditions.</p>
 <p>Previous lab: <a href="../../lab/index/">Indexes and full table scans</a> · Next lab: <a href="../../lab/explainplan/">Reading the execution plan</a></p>
   </div>
 
@@ -176,6 +177,6 @@ SELECT *
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=fa981c69c2"></script>
+<script src="../../app.js?v=4c16fc266a"></script>
 </body>
 </html>

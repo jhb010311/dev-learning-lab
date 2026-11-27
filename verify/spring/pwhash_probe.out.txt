@@ -1,0 +1,29 @@
+# JDK 21.0.12.1+1-LTS, spring-security-crypto 7.1.1, 프로세서 12개
+stored|sha => ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f|ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f
+stored|salt => 34ec6e5610ddbdd724d48b5b999df8a383d09d06a6035f836ef949881287ac53|3f4ac84a9098fe3e661ef85f5f0543d060ae2b4a038b17f99d750dfda5df99ec
+stored|bcrypt|10 => $2a$10$IL620VvDD/v8DrStGUQdNegWC9EK3XJtrZHQauidMRYCkkH9W6xlG|$2a$10$2KY3mLJVm2sKHt1BzKi49.y6RFwLvKsxGd3CWb1/VvsdFY7x2oHp2|고정한 값 검증=true|새로 만든 두 값도 서로 다르고 형식과 matches가 맞음=true
+stored|bcrypt|12 => $2a$12$HX/FcxweikhFcCpZSa7sUuDfEfeTjsjzKHKW8jPDSA0DMdAdPXDJO|$2a$12$j8qdjFWvQ2/NDcY2WoxtluQ0e2.qz7qF14Ecap5vdBHVtyECw042q|고정한 값 검증=true|새로 만든 두 값도 서로 다르고 형식과 matches가 맞음=true
+stored|bcrypt|14 => $2a$14$Wo9Z/CbpCf7./4MFmfYqOetuFQnKVINc9YV/YjI/4qqw4Ch5wT0bu|$2a$14$hCA4yrFyrJt.Uju.c5thteM4kgvEaUhvKe207AY63zkF9q1kZcCwC|고정한 값 검증=true|새로 만든 두 값도 서로 다르고 형식과 matches가 맞음=true
+extra|BCryptPasswordEncoder 기본 cost => 10
+extra|bcrypt 저장값의 구조 => 길이 60, $2a$ + cost 2자 + $ + 솔트 22자 + 해시 31자=true
+extra|미리 계산한 표 => 낱말 1000000개, 만드는 데 905ms
+speed|sha => 9026692|다섯 번 잰 값 [8713401, 9026692, 8583749, 7923076, 7572893] (sink 1)
+extra|SHA-256 1억 번을 실제로 계산한 시간 => 11.8초 (sink 1)
+speed|bcrypt|10 => 58.3|21번 잰 값의 최소 58.3, 중간 74.3, 최대 105.5ms
+speed|bcrypt|11 => 114.0|21번 잰 값의 최소 114.0, 중간 132.6, 최대 163.9ms
+speed|bcrypt|12 => 240.5|11번 잰 값의 최소 240.5, 중간 261.5, 최대 284.6ms
+speed|bcrypt|13 => 522.5|7번 잰 값의 최소 522.5, 중간 624.7, 최대 671.1ms
+speed|bcrypt|14 => 1090.8|7번 잰 값의 최소 1090.8, 중간 1370.3, 최대 1436.7ms
+extra|cost를 1 올릴 때 검증 시간의 비 => 10→11 1.95배, 11→12 2.11배, 12→13 2.17배, 13→14 2.09배
+plain|10 => true|표가 필요 없음(저장값이 곧 비밀번호)|대입이 필요 없음|-|0.0000751
+plain|12 => true|표가 필요 없음(저장값이 곧 비밀번호)|대입이 필요 없음|-|0.0000585
+plain|14 => true|표가 필요 없음(저장값이 곧 비밀번호)|대입이 필요 없음|-|0.0000447
+sha|10 => true|찾음:password123|찾음:password123, 20번째|초당 9026692번|0.0004349
+sha|12 => true|찾음:password123|찾음:password123, 20번째|초당 9026692번|0.0004231
+sha|14 => true|찾음:password123|찾음:password123, 20번째|초당 9026692번|0.0004706
+salt|10 => false|못 찾음|찾음:password123, 20번째|초당 9026692번|0.0005385
+salt|12 => false|못 찾음|찾음:password123, 20번째|초당 9026692번|0.0004852
+salt|14 => false|못 찾음|찾음:password123, 20번째|초당 9026692번|0.0005714
+bcrypt|10 => false|못 찾음|찾음:password123, 20번째, 1653ms 걸림|한 번에 58.3ms|58.2997000
+bcrypt|12 => false|못 찾음|찾음:password123, 20번째, 6474ms 걸림|한 번에 240.5ms|240.5340000
+bcrypt|14 => false|못 찾음|찾음:password123, 20번째, 27150ms 걸림|한 번에 1090.8ms|1090.7734000

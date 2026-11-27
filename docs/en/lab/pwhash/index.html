@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=fa981c69c2">
+<link rel="stylesheet" href="../../app.css?v=4c16fc266a">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — If passwords are kept in plain text, they are exposed as they are the moment the DB leaks, and even if they are stored converted with a fast hash such as SHA-256, an attacker tries common passwords very quickly. bcrypt automatically attaches a different salt for each member and deliberately raises the computation cost, which increases the time each guess takes and slows down brute-force attacks.</p>
 <p><b>Where it's used today</b> — It is used to store passwords in a service that has sign-up and login. In Spring Security, passwords are converted and stored with a PasswordEncoder and compared with matches at login, and BCryptPasswordEncoder is a common choice. Information that must later be turned back into its original value (such as external API keys) is stored encrypted, not hashed.</p>
 <p>Two members happen to use the same password (password123). How the passwords are stored in the database greatly changes how long an attacker needs to recover the original passwords after the database leaks. A hash is a value computed from the original in a way that cannot be reversed. This lab compares plain text, a hash, a salted hash, and a deliberately slow hash (bcrypt).</p>
-<p>Partly checked against real execution · SHA-256 was actually computed; bcrypt could not be measured</p>
+<p>Checked against real execution · All 12 combinations run and checked on JDK 21 with Spring Security 7.1.1 (the times are measured values)</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Hash function and salt</dt>
@@ -51,7 +51,7 @@
 <li><b>Default settings</b> — SHA-256. The same password produces the same hash.</li>
 <li><b>Plain text storage</b> — Everything is exposed the moment the data leaks.</li>
 <li><b>Add a salt</b> — The same password now produces different hashes. But the hash itself is still fast.</li>
-<li><b>bcrypt</b> — A hash that is made slow on purpose. The time needed to try guesses changes.</li>
+<li><b>bcrypt</b> — A hash that is made slow on purpose. The time needed to try guesses goes from seconds to months.</li>
 <li><b>bcrypt cost 14</b> — Attacks get slower, but verifying a login gets slower too.</li>
 </ul>
 <h2>Running with the default settings</h2>
@@ -59,8 +59,8 @@
 <li>Alice and Bob sign up, and both choose password123 as their password. The server stores it in the database using the SHA-256 method.</li>
 <li>The stored values of the two members are exactly the same. Anyone who sees the database can tell at once that the two passwords are the same, and recovering one gives the passwords of every member with the same value.</li>
 <li>Incident: an attacker has copied the whole member table out of the database.</li>
-<li>A hash cannot be computed backward, but tables of precomputed hashes of common passwords already exist. The attacker only has to look the stored value up in a table, because the SHA-256 of password123 is the same value for everyone.</li>
-<li>Time needed to try 100 million common passwords against one member: under 1 second. A common password such as password123 is found almost instantly.</li>
+<li>A hash cannot be computed backward, but the hashes of common passwords can be computed in advance and kept in a table. The attacker only has to look the stored value up in the table, because the SHA-256 of password123 is the same value for everyone.</li>
+<li>At the speed measured on one CPU core, trying 100 million common passwords against one member takes about 11 seconds. A common password near the front of the dictionary, such as password123, is found almost instantly.</li>
 </ol>
 <h3>Result of this run</h3>
 <ul>
@@ -73,7 +73,7 @@ MessageDigest md = MessageDigest.getInstance(&quot;SHA-256&quot;);
 byte[] hash = md.digest(rawPassword.getBytes(UTF_8));
 member.setPassword(HexFormat.of().formatHex(hash));</pre>
 <h2>Assumptions of this model</h2>
-<p>The SHA-256 values are actually computed. The bcrypt stored values are example strings that show the format. The guessing speeds show rough orders of magnitude. They assume that, for one high-performance graphics card, SHA-256 makes tens of billions of attempts per second and bcrypt with cost 10 makes a few thousand per second, and they are values chosen to match the orders of magnitude of published benchmarks. The login verification times are what we measured in our test run for one call of matches with BCryptPasswordEncoder from Spring Security 7.1.1 (about 58 ms for cost 10, about 232 ms for 12, and about 952 ms for 14). The time grew about 4 times for each 2 steps of cost, which matches the explanation that raising the cost by 1 doubles the time. These times vary with the server CPU. The default cost of Spring Security's BCryptPasswordEncoder is 10. In our test run, the SHA-256 speed measured with openssl was about 32 million per second on one CPU core (the tens of billions per second on screen is a published figure for a graphics card). We did not measure the attacker's bcrypt speed (on a graphics card) ourselves.</p>
+<p>The SHA-256 values and the bcrypt stored values are ones that MessageDigest of JDK 21 and BCryptPasswordEncoder of Spring Security 7.1.1 actually produced in the verification run (the salts x7Kp2q and M4nT9z and the member names are made up for this example). bcrypt generates a new salt on every run, so its values change. The values from the first run are fixed on screen and are checked again with matches on every run. &quot;Reverse lookup with a precomputed table&quot; is the result of actually looking the stored values up in a table of the SHA-256 hashes of 1 million words (only the unsalted SHA-256 was found). The dictionary attack, which tries a list of common passwords against a stored value one by one, was also actually run, and it found password123, the 20th word, for SHA-256, salted SHA-256, and bcrypt alike. The times were measured with JDK 21 on one CPU core of this computer (AMD Ryzen 5 5600). SHA-256 ran about 9 million times per second, and one call of matches on BCryptPasswordEncoder took 58.3ms at cost 10, 240.5ms at 12, and 1090.8ms at 14 (the fastest of several measurements). Each increase of the cost by 1 multiplied the time by 1.95 to 2.17. The time for &quot;trying 100 million passwords&quot; is calculated by multiplying this speed by 100 million. For SHA-256, 100 million hashes were actually computed, which took 11.8 seconds. For bcrypt, the time is only a calculation, and 100 million attempts were not run. These numbers vary with the CPU and from run to run. Real attackers guess much faster than this with several graphics cards, but that speed was not measured. That the default cost of BCryptPasswordEncoder is 10, and the structure of the stored value (60 characters), were also verified by execution.</p>
 <p>Previous lab: <a href="../../lab/cookie/">Cookies</a> · Next lab: <a href="../../lab/jwt/">JWT structure and verification</a></p>
   </div>
 
@@ -166,6 +166,6 @@ member.setPassword(HexFormat.of().formatHex(hash));</pre>
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=fa981c69c2"></script>
+<script src="../../app.js?v=4c16fc266a"></script>
 </body>
 </html>

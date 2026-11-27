@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=fa981c69c2">
+<link rel="stylesheet" href="../../app.css?v=4c16fc266a">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — If one server calls another server directly and waits until it finishes, the response is delayed as much as the other side is slow, and if the other side is stopped, the request fails too. A message queue puts a place between the two servers where messages are stored, so the sending side responds without waiting for the result, and the receiving side, after stopping and coming back, processes the backed-up messages starting with the oldest.</p>
 <p><b>Where it's used today</b> — It is used to hand off follow-up work that the response does not immediately need, such as sending a confirmation email after an order or creating a thumbnail of an uploaded image, and tools such as RabbitMQ, Kafka, and Amazon SQS do this job. It is also used when several services must each receive and process one event. For work where you must receive the result before going to the next step, such as payment approval, a direct call is kept.</p>
 <p>When an order comes in, you must send a confirmation email. The order server can call the email server directly and wait until it finishes, or it can put a message that says &quot;send the email&quot; in a queue and respond right away.</p>
-<p>Conceptual model · A conceptual model (not checked against a real message queue)</p>
+<p>Checked against real execution · All 36 combinations were run and checked: the order server and the email server on Spring Boot 4.1.1 (the methods on the screen compiled as they are), and for the queue approach RabbitMQ 4.4.1 (Docker rabbitmq:4) with Spring AMQP 4.1.1. The response times are values measured on this computer</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Message queue</dt>
@@ -62,10 +62,10 @@
 </ul>
 <h2>Running with the default settings</h2>
 <ol>
-<li>3 orders arrive one after another. Saving an order to the database takes 0.05s, and sending one confirmation email takes 1s.</li>
-<li>Order 1: After saving (0.05s), the order server calls the email server and waits until it finishes (1s). The user gets a response only after 1.05s.</li>
-<li>Order 2: After saving (0.05s), the order server calls the email server and waits until it finishes (1s). The user gets a response only after 1.05s.</li>
-<li>Order 3: After saving (0.05s), the order server calls the email server and waits until it finishes (1s). The user gets a response only after 1.05s.</li>
+<li>3 orders arrive one after another (the next order arrives after the response to the previous one). After saving the order, the order server calls the email server directly with mailClient, an example object we made (mailClient sends a request to the email server with RestClient, which Spring provides). The email server takes 1s to send one confirmation email. The response times below are values measured by really running this on this computer.</li>
+<li>Order 1: After saving, the order server calls the email server and waits until it finishes (1s). The user gets a response only after 1.02s.</li>
+<li>Order 2: After saving, the order server calls the email server and waits until it finishes (1s). The user gets a response only after 1.02s.</li>
+<li>Order 3: After saving, the order server calls the email server and waits until it finishes (1s). The user gets a response only after 1.02s.</li>
 </ol>
 <h3>Result of this run</h3>
 <ul>
@@ -76,12 +76,12 @@
 <pre>// Only the methods are shown (class declarations, imports, and the example Order, OrderDto, orderService, etc. omitted)
 @PostMapping(&quot;/orders&quot;)
 OrderDto order(@RequestBody OrderRequest req) {
-    Order order = orderService.save(req);          // 0.05s
+    Order order = orderService.save(req);          // saves the order
     mailClient.sendConfirm(order);                 // calls the email server directly and waits
     return OrderDto.of(order);                     // responds only after the email is done
 }</pre>
 <h2>Assumptions of this model</h2>
-<p>This is a model to explain the concept, and it is not the result of running a real message queue. The time values (0.05s to save, 0.01s to put in the queue, 3s timeout) are examples. Even with a direct call, you can add a timeout and exception handling to keep the order from failing, and the cases where the queue itself goes down, message loss, duplicate delivery, and ordering problems are not covered here. rabbitTemplate.convertAndSend (Spring AMQP's RabbitTemplate) and @RabbitListener in the code are examples for when you use RabbitMQ, and they were not run. These two places were verified only to the extent that they compile together with a stand-in that copies just the official Spring AMQP signatures (verify/spring/cmp_mq.js).</p>
+<p>All 36 combinations (with 1, 3, and 5 orders) were really run and checked. The methods on the screen were left as they are, only the declarations omitted on the screen were added, the code was compiled on JDK 21.0.12.1, and the order server and the email server were started on 127.0.0.1 of this computer with Spring Boot 4.1.1 (embedded Tomcat) and Spring Framework 7.0.9. The queue approach was run with RabbitMQ 4.4.1 (the official Docker image rabbitmq:4), Spring AMQP 4.1.1 (the RabbitTemplate created by the Spring Boot auto-configuration, and @RabbitListener), and the RabbitMQ Java client 5.30.0. The added declarations are all examples we made. orderService.save saves the order in memory and gives it a number (no database is used, so saving takes almost no time), mailClient.sendConfirm calls POST /mail of the email server with RestClient, mailSender.sendConfirm waits for the time it takes to send one email (0.2s, 1s, or 3s), and in the queue approach a Queue bean creates the queue order-created. The orders were sent as POST /orders requests, one after another. The response time of one order is a value measured on this computer. It is the median of 9 orders that have the same approach, time for one email, and email server state (the runs with 1, 3, and 5 orders put together), written to 0.001s, and it changes a little on every run. The first request after the run started took longer than the median (0.624s for the first request of the direct call with a 0.2s email, and 0.349s for the first request of the queue approach). The most messages in the queue is a value read inside RabbitMQ every 1ms, the maximum of the messages not yet handed over plus the messages handed over and waiting for the confirmation. In the combinations where the email server is normal, RabbitMQ handed each message to the email server as soon as it arrived (the prefetch of the receiving side that RabbitMQ reported is 250), and the messages were removed from the queue one at a time, after each email was sent and the confirmation arrived. The first email finished only after all the orders had been answered, so the most messages in the queue was the same as the number of orders. If many more orders keep coming or emails finish much faster, this number becomes smaller than the number of orders. &quot;Down&quot; was run as the state where the program of the email server is not running. In that state the direct call had its connection refused at once, ResourceAccessException (cause java.net.ConnectException) occurred, the order request ended with 500, the saved orders remained, and no email went out even when the email server was started again and watched for 1s. If the email server is running but does not respond, or if the machine itself is off, the caller waits until a timeout occurs, and that case was not run. In the queue approach with the email server down, after all the orders were sent RabbitMQ reported as many messages not handed over as there were orders and 0 receiving sides, and when the email server was started they were handled in the order they were put in. With a direct call you can also catch the exception to keep the order from failing, and the case where the queue itself goes down, message loss, duplicate delivery, ordering problems, and several receiving sides are not covered here. The check is done by verify/spring/cmp_mq.js.</p>
 <p>Previous lab: <a href="../../lab/ratelimit/">Rate limiting</a> · Next lab: <a href="../../lab/kafka/">Kafka partitions and consumers</a></p>
   </div>
 
@@ -174,6 +174,6 @@ OrderDto order(@RequestBody OrderRequest req) {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=fa981c69c2"></script>
+<script src="../../app.js?v=4c16fc266a"></script>
 </body>
 </html>

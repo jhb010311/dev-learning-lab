@@ -4,7 +4,7 @@
 //   https://nginx.org/en/docs/http/ngx_http_core_module.html — listen(기본 *:80 | *:8000), server, location, $host, $remote_addr
 //   nginx 소스 src/http/ngx_http_upstream.c — 뒤쪽 연결 실패(NGX_HTTP_UPSTREAM_FT_ERROR)는 다음 서버가 없으면 기본 갈래의 502(NGX_HTTP_BAD_GATEWAY)로 끝남
 // 스프링 부트: spring-boot-web-server-4.1.1.jar의 META-INF/spring-configuration-metadata.json — server.address "Network address to which the server should bind.", server.port 기본값 8080.
-//   실행 확인: verify/net/proxy_basic_probe_boot.js (server.address=127.0.0.1이면 127.0.0.1에서만, 없으면 0.0.0.0에서 기다림)
+//   실행 확인: verify/net/proxy_basic_probe_nginx.js (실제 nginx 1.27.5와 스프링 부트 4.1.1. server.address=127.0.0.1이면 127.0.0.1의 8080에서만, 없으면 모든 주소의 8080에서 기다림. nginx 1.27.5는 뒤쪽에 HTTP/1.0으로 넘김)
 module.exports = [
   ['웹·네트워크', '프록시 서버', '프록시 서버는 요청을 보내는 쪽(클라이언트)과 진짜 서버 사이에 서서, 받은 요청을 다른 서버에 대신 넘기고 그 응답을 클라이언트에 돌려주는 중간 서버다. 클라이언트는 프록시 서버에 연결하고, 프록시 서버가 진짜 서버에 따로 연결을 맺는다. 그래서 진짜 서버가 보는 연결 상대는 클라이언트가 아니라 프록시 서버다. 스프링 부트 앞에 두는 nginx가 대표적인 예다. RFC 9110 3.7절은 이런 중간 서버를 클라이언트가 설정으로 골라 거치는 proxy와, 서버처럼 보이면서 요청을 안쪽 서버로 넘기는 gateway(리버스 프록시)로 나누어 부른다. 프록시 서버가 꺼지면 그 주소로 접속하는 클라이언트는 뒤의 서버가 살아 있어도 응답을 받지 못한다.'],
   ['웹·네트워크', '진짜 서버(원 서버)', '진짜 서버는 요청받은 자원에 대해 최종적인 응답을 직접 만들어 낼 수 있는 프로그램으로, RFC 9110 3.6절은 origin server라고 부른다. nginx 뒤의 스프링 부트 애플리케이션이 이 자리에 있다. 프록시 서버는 요청을 넘길 뿐이어서, 응답의 내용을 만드는 쪽은 이 서버다. 프록시 서버가 있으면 클라이언트는 이 서버에 직접 연결하지 않을 수 있고, 이 서버는 연결해 온 상대로 프록시 서버를 보게 된다.'],

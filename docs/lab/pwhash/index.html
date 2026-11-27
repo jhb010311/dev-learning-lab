@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=e2cdde2d95">
+<link rel="stylesheet" href="../../app.css?v=6637e6cb7c">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 비밀번호를 평문으로 두면 DB가 유출되는 순간 그대로 드러나고, SHA-256 같은 빠른 해시로 바꿔 저장해도 공격자는 흔한 비밀번호를 아주 빠르게 대입해 맞춰 본다. bcrypt는 회원마다 다른 솔트를 자동으로 붙이고 계산 비용(cost)을 일부러 높여, 한 번 맞춰 보는 데 드는 시간을 늘려 대입 공격을 느리게 만든다.</p>
 <p><b>지금 어디에 쓰나</b> — 회원 가입과 로그인이 있는 서비스에서 비밀번호를 저장할 때 쓴다. 스프링 시큐리티에서는 PasswordEncoder로 바꿔 저장하고 로그인 때 matches로 비교하며, BCryptPasswordEncoder가 흔한 선택이다. 나중에 원래 값으로 되돌려 써야 하는 정보(외부 API 키 등)는 해시가 아니라 암호화해 저장한다.</p>
 <p>회원 두 명이 우연히 같은 비밀번호(password123)를 씁니다. 비밀번호를 DB에 저장하는 방식에 따라, DB가 유출됐을 때 공격자가 원래 비밀번호를 알아내는 데 걸리는 시간이 크게 달라집니다. 해시는 원래 값으로 되돌릴 수 없게 계산해 낸 값입니다. 평문, 해시, 솔트를 넣은 해시, 일부러 느리게 만든 해시(bcrypt)를 비교합니다.</p>
-<p>일부만 실행으로 확인 · SHA-256은 실제 계산, bcrypt는 재지 못함</p>
+<p>실행으로 대조 · JDK 21과 스프링 시큐리티 7.1.1에서 열두 가지 조합을 실행해 대조(시간은 실제로 잰 값)</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>해시 함수와 솔트</dt>
@@ -51,7 +51,7 @@
 <li><b>처음 설정으로</b> — SHA-256. 같은 비밀번호는 같은 해시가 됩니다.</li>
 <li><b>평문 저장</b> — 유출 즉시 전부 노출됩니다.</li>
 <li><b>솔트를 추가하면</b> — 같은 비밀번호도 해시가 달라집니다. 하지만 해시 자체가 빠릅니다.</li>
-<li><b>bcrypt</b> — 일부러 느리게 만든 해시입니다. 대입에 걸리는 시간이 달라집니다.</li>
+<li><b>bcrypt</b> — 일부러 느리게 만든 해시입니다. 같은 대입에 걸리는 시간이 초 단위에서 달 단위로 늘어납니다.</li>
 <li><b>bcrypt cost 14</b> — 공격은 더 느려지지만 로그인 검증도 느려집니다.</li>
 </ul>
 <h2>처음 설정으로 실행하면</h2>
@@ -59,8 +59,8 @@
 <li>회원 김철수와 이영희가 가입하면서 둘 다 비밀번호를 password123으로 정했습니다. 서버가 SHA-256 방식으로 DB에 저장합니다.</li>
 <li>두 회원의 저장값이 완전히 같습니다. DB를 본 사람은 두 사람의 비밀번호가 같다는 것을 바로 알 수 있고, 하나를 알아내면 같은 값을 가진 모든 회원의 비밀번호를 알게 됩니다.</li>
 <li>사고: 공격자가 DB의 회원 테이블을 통째로 빼냈습니다.</li>
-<li>해시는 거꾸로 계산할 수 없지만, 흔한 비밀번호의 해시를 미리 계산해 둔 표가 이미 존재합니다. 공격자는 저장값을 표에서 찾기만 하면 됩니다. password123의 SHA-256은 누구에게나 같은 값이기 때문입니다.</li>
-<li>흔한 비밀번호 1억 개를 회원 한 명에게 모두 대입해 보는 데 걸리는 시간: 1초 미만. password123처럼 흔한 비밀번호는 사실상 즉시 찾아냅니다.</li>
+<li>해시는 거꾸로 계산할 수 없지만, 흔한 비밀번호의 해시는 미리 계산해 표로 만들어 둘 수 있습니다. 공격자는 저장값을 표에서 찾기만 하면 됩니다. password123의 SHA-256은 누구에게나 같은 값이기 때문입니다.</li>
+<li>흔한 비밀번호 1억 개를 회원 한 명에게 모두 대입해 보는 데 걸리는 시간은, CPU 코어 하나로 잰 속도로 계산하면 약 11초입니다. password123처럼 사전의 앞쪽에 있는 흔한 비밀번호는 사실상 즉시 찾아냅니다.</li>
 </ol>
 <h3>실행 결과</h3>
 <ul>
@@ -73,7 +73,7 @@ MessageDigest md = MessageDigest.getInstance(&quot;SHA-256&quot;);
 byte[] hash = md.digest(rawPassword.getBytes(UTF_8));
 member.setPassword(HexFormat.of().formatHex(hash));</pre>
 <h2>이 모형의 전제</h2>
-<p>SHA-256 값은 실제로 계산한 값입니다. bcrypt 저장값은 형식을 보이기 위한 예시 문자열입니다. 대입 속도는 대략적인 크기를 나타냅니다. 고성능 그래픽 카드 한 장 기준으로 SHA-256은 초당 수백억 번, bcrypt cost 10은 초당 수천 번 수준이라고 보았고, 공개된 벤치마크의 자릿수에 맞춘 값입니다. 로그인 검증 시간은 검증 실행에서 스프링 시큐리티 7.1.1의 BCryptPasswordEncoder로 matches 한 번에 걸린 시간을 잰 값(cost 10은 약 58ms, 12는 약 232ms, 14는 약 952ms)이며, cost가 2 오를 때 약 4배가 되어 cost를 1 올리면 두 배가 된다는 설명과 맞았습니다. 이 시간은 서버 CPU에 따라 달라집니다. 스프링 시큐리티의 BCryptPasswordEncoder 기본 cost는 10입니다. 검증 실행에서 openssl로 잰 SHA-256 속도는 CPU 코어 하나로 초당 약 3,200만 번이었습니다(화면의 초당 수백억 번은 그래픽 카드 기준의 공개 수치입니다). bcrypt를 공격하는 쪽의 속도(그래픽 카드 기준)는 직접 재지 않았습니다.</p>
+<p>SHA-256 값과 bcrypt 저장값은 검증 실행에서 JDK 21의 MessageDigest와 스프링 시큐리티 7.1.1의 BCryptPasswordEncoder가 실제로 만든 값입니다(솔트 x7Kp2q와 M4nT9z, 회원 이름은 예시로 정한 것). bcrypt는 실행할 때마다 솔트를 새로 만들어 값이 달라지므로, 처음 나온 값을 화면에 고정해 두고 실행할 때마다 matches로 다시 확인합니다. &quot;미리 계산한 표&quot;는 낱말 100만 개의 SHA-256을 계산해 둔 표에서 저장값을 실제로 찾아본 결과이고(솔트 없는 SHA-256만 찾아졌습니다), 흔한 비밀번호 목록을 저장값에 하나씩 맞춰 보는 대입도 실제로 실행해 SHA-256, 솔트를 넣은 SHA-256, bcrypt 모두에서 20번째 낱말 password123을 찾아냈습니다. 시간은 이 컴퓨터(AMD Ryzen 5 5600)의 CPU 코어 하나에서 JDK 21로 잰 값입니다. SHA-256은 1초에 약 903만 번, BCryptPasswordEncoder의 matches 한 번은 cost 10에서 58.3ms, 12에서 240.5ms, 14에서 1090.8ms였고(여러 번 잰 것 가운데 가장 빠른 값), cost를 1 올릴 때마다 1.95~2.17배가 됐습니다. &quot;사전 1억 개 대입&quot;의 시간은 이 속도에 1억을 곱해 계산한 값입니다. SHA-256 쪽은 실제로 1억 번을 계산해 11.8초가 걸리는 것을 확인했고, bcrypt 쪽은 계산값일 뿐 1억 번을 실행한 것이 아닙니다. 이 수치는 CPU와 실행 시점에 따라 달라집니다. 실제 공격자는 그래픽 카드 여러 장으로 이보다 훨씬 빠르게 대입하지만, 그 속도는 직접 재지 않았습니다. BCryptPasswordEncoder의 기본 cost가 10이라는 것과 저장값의 구조(60자)도 실행으로 확인했습니다.</p>
 <p>앞 실습: <a href="../../lab/cookie/">쿠키</a> · 다음 실습: <a href="../../lab/jwt/">JWT의 구조와 검증</a></p>
   </div>
 
@@ -166,6 +166,6 @@ member.setPassword(HexFormat.of().formatHex(hash));</pre>
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=e2cdde2d95"></script>
+<script src="../../app.js?v=6637e6cb7c"></script>
 </body>
 </html>

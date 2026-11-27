@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=e2cdde2d95">
+<link rel="stylesheet" href="../../app.css?v=6637e6cb7c">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 컬럼마다 따로 만든 인덱스만 있으면, 조건이 여러 개인 조회에서 DB는 대개 그중 하나로만 범위를 좁히고 나머지 조건은 찾아낸 행을 하나씩 읽으며 걸러야 한다. 복합 인덱스는 함께 쓰는 컬럼들을 정해진 순서로 한 인덱스에 묶어, 여러 조건으로 한 번에 범위를 좁히고 그 컬럼들만 조회하는 쿼리는 인덱스만 읽어 답하게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — &quot;한 회원의 결제 완료 주문을 최근 순으로&quot;처럼 같은 조합의 조건과 정렬이 반복되는 목록 조회에 만든다. 등호로 비교하는 컬럼을 앞에, 범위 조건이나 정렬에 쓰는 컬럼을 뒤에 두는 것이 보통이다. 조건 조합이 제각각이라 한 순서로 맞출 수 없으면 자주 쓰는 조합만 골라 인덱스를 만들고, 인덱스가 늘수록 쓰기가 느려지는 것도 함께 따진다.</p>
 <p>여러 컬럼을 묶은 인덱스는 첫 컬럼부터 차례로 정렬돼 있습니다. 그래서 WHERE 조건이 앞 컬럼부터 채워져야 탐색 범위를 좁힐 수 있고, 범위 조건을 만나면 그 뒤 컬럼은 범위를 좁히는 데 쓰이지 못합니다. 조회하는 컬럼이 모두 인덱스 안에 있어서 테이블을 찾아가지 않아도 되는 경우, 그 인덱스를 커버링 인덱스라고 합니다.</p>
-<p>문서·표준 대조 · MySQL 공식 문서</p>
+<p>실행으로 대조 · MySQL 8.4에서 서른두 가지 조합을 실행해 대조 (EXPLAIN, Handler_read 값)</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>복합 인덱스와 Leftmost Prefix</dt>
@@ -59,7 +59,8 @@
 <li><b>가운데 컬럼 조건을 빼면</b> — 첫 컬럼까지만 쓰이고, 날짜 조건은 인덱스를 읽으면서 걸러냅니다.</li>
 <li><b>범위 조건 컬럼이 가운데 있으면</b> — (member_id, created_at, status). 범위 뒤의 status는 범위를 좁히지 못합니다.</li>
 <li><b>인덱스에 있는 컬럼만 조회</b> — 테이블에 가지 않고 인덱스만 읽고 끝납니다(커버링 인덱스).</li>
-<li><b>첫 컬럼 조건 없이 인덱스 컬럼만 조회</b> — 범위는 못 좁히지만 테이블 대신 인덱스 전체를 훑습니다.</li>
+<li><b>첫 컬럼 조건 없이 인덱스 컬럼만 조회</b> — MySQL 8.4는 member_id 값마다 건너뛰며 status 범위만 읽습니다(스킵 스캔).</li>
+<li><b>건너뛸 컬럼에 값이 많으면</b> — 건너뛸 값의 묶음이 너무 많아, 스킵 스캔 대신 인덱스 전체를 훑습니다.</li>
 </ul>
 <h2>처음 설정으로 실행하면</h2>
 <ol>
@@ -83,7 +84,7 @@ SELECT *
    AND status = 'PAID'
    AND created_at &gt;= '2026-09-01';</pre>
 <h2>이 모형의 전제</h2>
-<p>100만 행 테이블에서 member_id = 7은 전체의 0.1%, status = 'PAID'는 50%, 날짜 조건은 10%가 해당한다고 가정한 계산입니다. 인덱스 컬럼을 왼쪽부터 써야 하고 범위 조건 뒤의 컬럼은 탐색 범위를 좁히지 못한다는 규칙은 MySQL 공식 문서의 복합 인덱스 설명을 따랐습니다. 순서가 끊긴 뒤의 조건을 인덱스 단계에서 걸러내는 것(Using index condition)은 MySQL의 인덱스 컨디션 푸시다운 동작입니다. 실제 옵티마이저는 통계에 따라 다른 계획을 고를 수 있으며, 여기서는 이 인덱스를 쓴다고 전제했습니다. 실제 DB의 EXPLAIN 결과와 대조한 것은 아닙니다.</p>
+<p>MySQL 8.4.11에서 orders 테이블에 100만 행을 넣고 서른두 가지 조합을 모두 실행해 대조했습니다. 데이터는 회원 1,000명이 1,000행씩 가지고(member_id = 7은 전체의 0.1%), status는 세 가지 값 가운데 'PAID'가 50%, 날짜 조건에 맞는 행이 10%이며, 세 조건이 서로 영향을 주지 않게 만들었습니다. type과 Extra는 EXPLAIN에 나온 그대로입니다. 읽은 양은 쿼리를 끝까지 실행한 뒤 SHOW SESSION STATUS로 본 Handler_read_% 값입니다. 인덱스에서 읽은 항목은 Handler_read_next이고, Extra에 Using index condition(인덱스 컨디션 푸시다운)이 붙은 조합은 이 기능을 끄고 같은 계획으로 한 번 더 실행해 잰 값입니다. 켠 채로는 인덱스 단계에서 걸러지고 남은 항목만 세어지며, 그 남은 수가 테이블에서 읽은 행입니다. Extra에 Using index가 있는 조합은 테이블을 읽지 않으므로 0행으로 적었고, 풀 스캔은 Handler_read_rnd_next에서 끝을 확인하는 마지막 한 번을 뺀 값입니다. 스킵 스캔은 옵티마이저가 비용을 계산해 고르는 것이어서 데이터의 분포와 MySQL 버전에 따라 결과가 달라집니다. 이 데이터에서는 인덱스에 있는 컬럼만 조회하는 여섯 조합에서 골랐고, 값이 많은 created_at을 건너뛰어야 하는 두 조합에서는 옵티마이저가 비용을 따져 본 뒤 고르지 않았습니다(옵티마이저 트레이스로 확인). (member_id, created_at, status) 순서에서 세 조건을 모두 걸면 EXPLAIN의 key_len은 status까지 포함한 51로 나오지만, 실제로 읽은 인덱스 항목은 member_id와 created_at 조건에 맞는 100개였습니다.</p>
 <p>앞 실습: <a href="../../lab/index/">인덱스와 풀 스캔</a> · 다음 실습: <a href="../../lab/explainplan/">실행 계획 읽기</a></p>
   </div>
 
@@ -176,6 +177,6 @@ SELECT *
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=e2cdde2d95"></script>
+<script src="../../app.js?v=6637e6cb7c"></script>
 </body>
 </html>

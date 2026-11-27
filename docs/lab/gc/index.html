@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GC와 메모리 누수: 버려진 객체는 누가 언제 치우나 · 개발 학습 실습실</title>
-<meta name="description" content="더 이상 쓰이지 않는 객체의 메모리를 JVM이 알아서 되찾는 일이 GC(가비지 컬렉션)입니다. 새 객체는 Eden에 만들어지고, Eden이 차면 Minor GC가 살아 있는 객체만 골라 옮깁니다. 여러 번 살아남은 객체는 Old로 올라가고, Old가 차면 훨씬 오래 걸리는 F…">
+<meta name="description" content="더 이상 쓰이지 않는 객체의 메모리를 JVM이 알아서 되찾는 일이 GC(가비지 컬렉션)입니다. 새 객체는 Eden에 만들어지고, Eden이 차면 Minor GC가 살아 있는 객체만 골라 옮깁니다. 여러 번 살아남은 객체는 Old로 올라가고, Old에 더 올릴 자리가 모자라면…">
 <link rel="canonical" href="https://jhb010311.github.io/dev-learning-lab/lab/gc/">
 <link rel="alternate" hreflang="ko" href="https://jhb010311.github.io/dev-learning-lab/lab/gc/">
 <link rel="alternate" hreflang="en" href="https://jhb010311.github.io/dev-learning-lab/en/lab/gc/">
 <meta property="og:site_name" content="개발 학습 실습실">
 <meta property="og:title" content="GC와 메모리 누수: 버려진 객체는 누가 언제 치우나 · 개발 학습 실습실">
-<meta property="og:description" content="더 이상 쓰이지 않는 객체의 메모리를 JVM이 알아서 되찾는 일이 GC(가비지 컬렉션)입니다. 새 객체는 Eden에 만들어지고, Eden이 차면 Minor GC가 살아 있는 객체만 골라 옮깁니다. 여러 번 살아남은 객체는 Old로 올라가고, Old가 차면 훨씬 오래 걸리는 F…">
+<meta property="og:description" content="더 이상 쓰이지 않는 객체의 메모리를 JVM이 알아서 되찾는 일이 GC(가비지 컬렉션)입니다. 새 객체는 Eden에 만들어지고, Eden이 차면 Minor GC가 살아 있는 객체만 골라 옮깁니다. 여러 번 살아남은 객체는 Old로 올라가고, Old에 더 올릴 자리가 모자라면…">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://jhb010311.github.io/dev-learning-lab/lab/gc/">
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=e2cdde2d95">
+<link rel="stylesheet" href="../../app.css?v=6637e6cb7c">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -33,8 +33,8 @@
 <p><b>버려진 객체는 누가 언제 치우나</b></p>
 <p><b>왜 생겼나</b> — C처럼 메모리를 직접 다루는 언어에서는 쓰고 난 메모리를 개발자가 직접 풀어 줘야 하고, 풀기를 잊거나 이미 푼 메모리를 다시 쓰는 실수가 프로그램을 망가뜨린다. 자바의 GC는 어디에서도 닿지 않는 객체를 JVM이 찾아 치우게 해서, 메모리를 돌려주는 코드를 개발자가 쓰지 않아도 되게 했다.</p>
 <p><b>지금 어디에 쓰나</b> — 자바 프로그램은 따로 켜지 않아도 JVM이 필요할 때마다 GC를 돌린다. 개발자가 GC를 들여다보는 때는 응답이 가끔 멈칫하는 원인을 찾을 때, 힙 크기와 G1 같은 GC 종류를 정할 때, OutOfMemoryError가 나서 GC 로그와 힙 덤프로 계속 남는 객체를 찾을 때다.</p>
-<p>더 이상 쓰이지 않는 객체의 메모리를 JVM이 알아서 되찾는 일이 GC(가비지 컬렉션)입니다. 새 객체는 Eden에 만들어지고, Eden이 차면 Minor GC가 살아 있는 객체만 골라 옮깁니다. 여러 번 살아남은 객체는 Old로 올라가고, Old가 차면 훨씬 오래 걸리는 Full GC가 돕니다. 쓰지 않는데도 어딘가에서 계속 참조하고 있어 GC가 치우지 못하는 객체가 쌓이는 것이 메모리 누수이며, 누수가 있을 때 힙이 어떻게 되는지도 봅니다.</p>
-<p>일부만 실행으로 확인 · JDK 21에서 방향만 확인(수치는 모형)</p>
+<p>더 이상 쓰이지 않는 객체의 메모리를 JVM이 알아서 되찾는 일이 GC(가비지 컬렉션)입니다. 새 객체는 Eden에 만들어지고, Eden이 차면 Minor GC가 살아 있는 객체만 골라 옮깁니다. 여러 번 살아남은 객체는 Old로 올라가고, Old에 더 올릴 자리가 모자라면 힙 전체를 정리하는 Full GC가 돕니다. 쓰지 않는데도 어딘가에서 계속 참조하고 있어 GC가 치우지 못하는 객체가 쌓이는 것이 메모리 누수이며, 누수가 있을 때 힙이 어떻게 되는지도 봅니다.</p>
+<p>실행으로 대조 · JDK 21 Serial GC의 GC 로그와 324가지 조합을 모두 대조</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>가비지 컬렉션(GC)</dt>
@@ -60,91 +60,90 @@
 <li><b>오래 사는 객체가 많으면</b> — Old로 올라가는 객체가 늘어 Full GC가 돌기 시작합니다.</li>
 <li><b>객체를 더 빨리 만들면</b> — Eden이 빨리 차서 Minor GC가 잦아집니다.</li>
 <li><b>힙을 키우면</b> — GC 횟수가 줄어듭니다.</li>
-<li><b>메모리 누수</b> — GC가 돌아도 Old가 비지 않다가 OutOfMemoryError로 끝납니다.</li>
+<li><b>메모리 누수</b> — Full GC를 거듭해도 빈자리가 줄어들기만 하다가 OutOfMemoryError로 끝납니다.</li>
 <li><b>누수 상태에서 힙만 키우면</b> — 죽는 시점이 늦춰질 뿐입니다.</li>
 </ul>
 <h2>처음 설정으로 실행하면</h2>
 <ol>
-<li>1틱: 객체 5개를 만들었습니다. Eden 5/20칸 사용 중.</li>
-<li>2틱: 객체 5개를 만들었습니다. Eden 10/20칸 사용 중.</li>
-<li>3틱: 객체 5개를 만들었습니다. Eden 15/20칸 사용 중.</li>
-<li>4틱: 객체 5개를 만들었습니다. Eden 20/20칸 사용 중.</li>
-<li>5틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(20개)만 검사해서, 참조되지 않는 18개를 버리고 살아 있는 2개를 옮겼습니다(Survivor로 2개, Old로 승격 0개). Eden은 비었습니다. 잠깐 멈춥니다(1만큼 멈춤).</li>
-<li>5틱: 객체 5개를 만들었습니다. Eden 5/20칸 사용 중.</li>
-<li>6틱: 객체 5개를 만들었습니다. Eden 10/20칸 사용 중.</li>
-<li>7틱: 객체 5개를 만들었습니다. Eden 15/20칸 사용 중.</li>
-<li>8틱: 객체 5개를 만들었습니다. Eden 20/20칸 사용 중.</li>
-<li>9틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(22개)만 검사해서, 참조되지 않는 18개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개). Eden은 비었습니다. 잠깐 멈춥니다(1만큼 멈춤).</li>
-<li>9틱: 객체 5개를 만들었습니다. Eden 5/20칸 사용 중.</li>
-<li>10틱: 객체 5개를 만들었습니다. Eden 10/20칸 사용 중.</li>
-<li>11틱: 객체 5개를 만들었습니다. Eden 15/20칸 사용 중.</li>
-<li>12틱: 객체 5개를 만들었습니다. Eden 20/20칸 사용 중.</li>
-<li>13틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(22개)만 검사해서, 참조되지 않는 18개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개). Eden은 비었습니다. 잠깐 멈춥니다(1만큼 멈춤).</li>
-<li>13틱: 객체 5개를 만들었습니다. Eden 5/20칸 사용 중.</li>
-<li>14틱: 객체 5개를 만들었습니다. Eden 10/20칸 사용 중.</li>
-<li>15틱: 객체 5개를 만들었습니다. Eden 15/20칸 사용 중.</li>
-<li>16틱: 객체 5개를 만들었습니다. Eden 20/20칸 사용 중.</li>
-<li>17틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(22개)만 검사해서, 참조되지 않는 18개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개). Eden은 비었습니다. 잠깐 멈춥니다(1만큼 멈춤).</li>
-<li>17틱: 객체 5개를 만들었습니다. Eden 5/20칸 사용 중.</li>
-<li>18틱: 객체 5개를 만들었습니다. Eden 10/20칸 사용 중.</li>
-<li>19틱: 객체 5개를 만들었습니다. Eden 15/20칸 사용 중.</li>
-<li>20틱: 객체 5개를 만들었습니다. Eden 20/20칸 사용 중.</li>
-<li>21틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(22개)만 검사해서, 참조되지 않는 18개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개). Eden은 비었습니다. 잠깐 멈춥니다(1만큼 멈춤).</li>
-<li>21틱: 객체 5개를 만들었습니다. Eden 5/20칸 사용 중.</li>
-<li>22틱: 객체 5개를 만들었습니다. Eden 10/20칸 사용 중.</li>
-<li>23틱: 객체 5개를 만들었습니다. Eden 15/20칸 사용 중.</li>
-<li>24틱: 객체 5개를 만들었습니다. Eden 20/20칸 사용 중.</li>
-<li>25틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(22개)만 검사해서, 참조되지 않는 18개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개). Eden은 비었습니다. 잠깐 멈춥니다(1만큼 멈춤).</li>
-<li>25틱: 객체 5개를 만들었습니다. Eden 5/20칸 사용 중.</li>
-<li>26틱: 객체 5개를 만들었습니다. Eden 10/20칸 사용 중.</li>
-<li>27틱: 객체 5개를 만들었습니다. Eden 15/20칸 사용 중.</li>
-<li>28틱: 객체 5개를 만들었습니다. Eden 20/20칸 사용 중.</li>
-<li>29틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(22개)만 검사해서, 참조되지 않는 18개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개). Eden은 비었습니다. 잠깐 멈춥니다(1만큼 멈춤).</li>
-<li>29틱: 객체 5개를 만들었습니다. Eden 5/20칸 사용 중.</li>
-<li>30틱: 객체 5개를 만들었습니다. Eden 10/20칸 사용 중.</li>
-<li>31틱: 객체 5개를 만들었습니다. Eden 15/20칸 사용 중.</li>
-<li>32틱: 객체 5개를 만들었습니다. Eden 20/20칸 사용 중.</li>
-<li>33틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(22개)만 검사해서, 참조되지 않는 18개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개). Eden은 비었습니다. 잠깐 멈춥니다(1만큼 멈춤).</li>
-<li>33틱: 객체 5개를 만들었습니다. Eden 5/20칸 사용 중.</li>
-<li>34틱: 객체 5개를 만들었습니다. Eden 10/20칸 사용 중.</li>
-<li>35틱: 객체 5개를 만들었습니다. Eden 15/20칸 사용 중.</li>
-<li>36틱: 객체 5개를 만들었습니다. Eden 20/20칸 사용 중.</li>
-<li>37틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(22개)만 검사해서, 참조되지 않는 18개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개). Eden은 비었습니다. 잠깐 멈춥니다(1만큼 멈춤).</li>
-<li>37틱: 객체 5개를 만들었습니다. Eden 5/20칸 사용 중.</li>
-<li>38틱: 객체 5개를 만들었습니다. Eden 10/20칸 사용 중.</li>
-<li>39틱: 객체 5개를 만들었습니다. Eden 15/20칸 사용 중.</li>
-<li>40틱: 객체 5개를 만들었습니다. Eden 20/20칸 사용 중.</li>
+<li>1틱: 객체 5개를 만들었습니다. Eden 5/22칸 사용 중.</li>
+<li>2틱: 객체 5개를 만들었습니다. Eden 10/22칸 사용 중.</li>
+<li>3틱: 객체 5개를 만들었습니다. Eden 15/22칸 사용 중.</li>
+<li>4틱: 객체 5개를 만들었습니다. Eden 20/22칸 사용 중.</li>
+<li>5틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(22개)만 검사해서, 참조되지 않는 19개를 버리고 살아 있는 3개를 옮겼습니다(Survivor로 3개, Old로 승격 0개). Eden은 비었습니다. 그동안 애플리케이션의 모든 스레드가 멈춥니다.</li>
+<li>5틱: 객체 5개를 만들었습니다. Eden 3/22칸 사용 중.</li>
+<li>6틱: 객체 5개를 만들었습니다. Eden 8/22칸 사용 중.</li>
+<li>7틱: 객체 5개를 만들었습니다. Eden 13/22칸 사용 중.</li>
+<li>8틱: 객체 5개를 만들었습니다. Eden 18/22칸 사용 중.</li>
+<li>9틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(25개)만 검사해서, 참조되지 않는 20개를 버리고 살아 있는 5개를 옮겼습니다(Survivor로 2개, Old로 승격 3개: Survivor에서 한 번 더 살아남은 3개). Eden은 비었습니다. 그동안 애플리케이션의 모든 스레드가 멈춥니다.</li>
+<li>9틱: 객체 5개를 만들었습니다. Eden 1/22칸 사용 중.</li>
+<li>10틱: 객체 5개를 만들었습니다. Eden 6/22칸 사용 중.</li>
+<li>11틱: 객체 5개를 만들었습니다. Eden 11/22칸 사용 중.</li>
+<li>12틱: 객체 5개를 만들었습니다. Eden 16/22칸 사용 중.</li>
+<li>13틱: 객체 5개를 만들었습니다. Eden 21/22칸 사용 중.</li>
+<li>14틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(24개)만 검사해서, 참조되지 않는 20개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개: Survivor에서 한 번 더 살아남은 2개). Eden은 비었습니다. 그동안 애플리케이션의 모든 스레드가 멈춥니다.</li>
+<li>14틱: 객체 5개를 만들었습니다. Eden 4/22칸 사용 중.</li>
+<li>15틱: 객체 5개를 만들었습니다. Eden 9/22칸 사용 중.</li>
+<li>16틱: 객체 5개를 만들었습니다. Eden 14/22칸 사용 중.</li>
+<li>17틱: 객체 5개를 만들었습니다. Eden 19/22칸 사용 중.</li>
+<li>18틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(24개)만 검사해서, 참조되지 않는 20개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개: Survivor에서 한 번 더 살아남은 2개). Eden은 비었습니다. 그동안 애플리케이션의 모든 스레드가 멈춥니다.</li>
+<li>18틱: 객체 5개를 만들었습니다. Eden 2/22칸 사용 중.</li>
+<li>19틱: 객체 5개를 만들었습니다. Eden 7/22칸 사용 중.</li>
+<li>20틱: 객체 5개를 만들었습니다. Eden 12/22칸 사용 중.</li>
+<li>21틱: 객체 5개를 만들었습니다. Eden 17/22칸 사용 중.</li>
+<li>22틱: 객체 5개를 만들었습니다. Eden 22/22칸 사용 중.</li>
+<li>23틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(24개)만 검사해서, 참조되지 않는 20개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개: Survivor에서 한 번 더 살아남은 2개). Eden은 비었습니다. 그동안 애플리케이션의 모든 스레드가 멈춥니다.</li>
+<li>23틱: 객체 5개를 만들었습니다. Eden 5/22칸 사용 중.</li>
+<li>24틱: 객체 5개를 만들었습니다. Eden 10/22칸 사용 중.</li>
+<li>25틱: 객체 5개를 만들었습니다. Eden 15/22칸 사용 중.</li>
+<li>26틱: 객체 5개를 만들었습니다. Eden 20/22칸 사용 중.</li>
+<li>27틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(24개)만 검사해서, 참조되지 않는 19개를 버리고 살아 있는 5개를 옮겼습니다(Survivor로 3개, Old로 승격 2개: Survivor에서 한 번 더 살아남은 2개). Eden은 비었습니다. 그동안 애플리케이션의 모든 스레드가 멈춥니다.</li>
+<li>27틱: 객체 5개를 만들었습니다. Eden 3/22칸 사용 중.</li>
+<li>28틱: 객체 5개를 만들었습니다. Eden 8/22칸 사용 중.</li>
+<li>29틱: 객체 5개를 만들었습니다. Eden 13/22칸 사용 중.</li>
+<li>30틱: 객체 5개를 만들었습니다. Eden 18/22칸 사용 중.</li>
+<li>31틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(25개)만 검사해서, 참조되지 않는 20개를 버리고 살아 있는 5개를 옮겼습니다(Survivor로 2개, Old로 승격 3개: Survivor에서 한 번 더 살아남은 3개). Eden은 비었습니다. 그동안 애플리케이션의 모든 스레드가 멈춥니다.</li>
+<li>31틱: 객체 5개를 만들었습니다. Eden 1/22칸 사용 중.</li>
+<li>32틱: 객체 5개를 만들었습니다. Eden 6/22칸 사용 중.</li>
+<li>33틱: 객체 5개를 만들었습니다. Eden 11/22칸 사용 중.</li>
+<li>34틱: 객체 5개를 만들었습니다. Eden 16/22칸 사용 중.</li>
+<li>35틱: 객체 5개를 만들었습니다. Eden 21/22칸 사용 중.</li>
+<li>36틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(24개)만 검사해서, 참조되지 않는 20개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개: Survivor에서 한 번 더 살아남은 2개). Eden은 비었습니다. 그동안 애플리케이션의 모든 스레드가 멈춥니다.</li>
+<li>36틱: 객체 5개를 만들었습니다. Eden 4/22칸 사용 중.</li>
+<li>37틱: 객체 5개를 만들었습니다. Eden 9/22칸 사용 중.</li>
+<li>38틱: 객체 5개를 만들었습니다. Eden 14/22칸 사용 중.</li>
+<li>39틱: 객체 5개를 만들었습니다. Eden 19/22칸 사용 중.</li>
+<li>40틱: Eden이 가득 찼습니다. Minor GC가 Young 영역(24개)만 검사해서, 참조되지 않는 20개를 버리고 살아 있는 4개를 옮겼습니다(Survivor로 2개, Old로 승격 2개: Survivor에서 한 번 더 살아남은 2개). Eden은 비었습니다. 그동안 애플리케이션의 모든 스레드가 멈춥니다.</li>
+<li>40틱: 객체 5개를 만들었습니다. Eden 2/22칸 사용 중.</li>
 </ol>
 <h3>실행 결과</h3>
 <ul>
 <li>대부분의 객체가 금방 버려져서 Minor GC만으로 충분했습니다. &quot;대부분의 객체는 일찍 죽는다&quot;는 가정이 맞을 때 세대를 나누는 방식이 효율적입니다.</li>
 </ul>
 <h2>코드</h2>
-<pre>// 힙: Eden 20칸, Survivor 5칸, Old 40칸
+<pre>// 힙: Eden 22칸, Survivor 4칸, Old 44칸 (한 칸 = 4MB)
 // EventLoop와 Event는 예시로 만든 이름입니다(import 생략, 필요한 부분만 남김).
 class EventLoop {
-    Map&lt;Long, Event&gt; recent = new HashMap&lt;&gt;();        // 한동안 쓰는 객체를 붙잡는 곳
-    Random random = new Random();
-    volatile boolean running = true;
+    static final int CELL = 4 * 1024 * 1024 - 16;         // 객체 하나가 힙의 한 칸(4MB)을 차지하게 하는 배열 길이
+    static List&lt;Event&gt; held = new ArrayList&lt;&gt;(1000);      // 쓰는 동안 객체를 붙잡아 두는 목록
 
     void run() {
-        long tick = 0, nextId = 0;
-        while (running) {                             // 한 바퀴 = 한 틱
-            long now = ++tick;
-            recent.values().removeIf(x -&gt; x.tick() &lt;= now - 10);  // 10틱 지난 것은 참조를 끊음
-            for (int i = 0; i &lt; 5; i++) {
-                Event e = new Event(nextId++, now);   // Eden에 생성
-                int r = random.nextInt(100);
-                if (r &lt; 10) {                         // 10%
-                    recent.put(e.id(), e);            // 10틱 동안 참조됨
-                }
-            }                                         // 나머지는 여기서 버려짐
+        long nextId = 0;
+        for (long tick = 1; tick &lt;= 40; tick++) {         // 한 바퀴 = 한 틱
+            long now = tick;
+            held.removeIf(x -&gt; x.until() &lt;= now);         // 쓸 기간이 지난 것은 참조를 끊음
+            for (int i = 0; i &lt; 5; i++) create(nextId++, now);
         }
     }
+
+    void create(long id, long now) {
+        byte[] body = new byte[CELL];                     // Eden에 생성 (한 칸)
+        long kind = id % 10;                              // 0부터 9까지가 차례로 돌아온다
+        if (kind &lt; 1) held.add(new Event(id, now + 10, body));  // 10%: 10틱 동안 참조됨
+    }                                                     // 목록에 담지 않은 것은 여기서 버려짐
 }
-record Event(long id, long tick) {}</pre>
+record Event(long id, long until, byte[] body) {}</pre>
 <h2>이 모형의 전제</h2>
-<p>객체 크기가 모두 같고 힙을 칸 수로 센 단순한 세대별 GC 모형입니다. 승격 기준을 &quot;Minor GC에서 두 번 살아남으면&quot;으로 낮췄습니다(실제 기본 최대치는 15이며 GC가 상황에 따라 조정합니다). 멈춤 시간 1과 10은 Minor GC가 Full GC보다 훨씬 짧다는 관계만 나타내는 값입니다. G1이나 ZGC 같은 실제 수집기는 힙을 더 잘게 나누고 애플리케이션과 동시에 일하는 등 방식이 다르지만, 새 객체 영역과 오래된 객체 영역을 나누어 다루고 참조가 남은 객체는 치우지 못한다는 원리는 같습니다. 칸 수와 횟수는 모형의 값입니다. 다만 같은 상황을 검증 실행(JDK 21, 64MB 힙)으로 실제로 돌려 방향을 확인했습니다. 금방 버려지는 객체만 만들면 Young GC 24번에 Full GC 0번, 오래 붙잡는 객체가 섞이면 Full GC가 7번 돌았고(평균 멈춤 Young 2.1ms, Full 11.5ms), 지우지 않는 목록에 계속 담으면 Full GC를 37번 반복한 끝에 OutOfMemoryError로 끝났습니다. 힙을 128MB로 키우면 같은 누수가 약 두 배의 객체를 만든 뒤에 같은 오류로 끝났습니다.</p>
+<p>JDK 21(Temurin 21.0.12)의 Serial GC가 하는 일을 칸 단위로 옮긴 모형이며, 객체 하나가 한 칸(4MB)을 차지합니다. 화면의 프로그램을 실제 JVM에서, 화면에서 고를 수 있는 324가지 조합으로 모두 실행해 GC 로그(-Xlog:gc*)와 대조했습니다. 조합마다 몇 틱에 어떤 GC가 돌았는지, 그때 Eden·Survivor·Old의 사용량이 몇 칸에서 몇 칸이 됐는지, 끝날 때의 Old 사용량과 OutOfMemoryError 여부가 모두 같았습니다(일치 324 / 324, GC 3,750번). 실행 옵션은 -XX:+UseSerialGC, 고정한 힙 크기(-Xms, -Xmx, -Xmn), -XX:SurvivorRatio=5, -XX:MaxTenuringThreshold=1, -XX:-UseTLAB, -XX:MarkSweepDeadRatio=0입니다. MaxTenuringThreshold=1은 두 번째 Minor GC에서 승격시키는 설정이며, 기본 최대치는 15이고 JVM이 상황에 따라 조정합니다. 영역마다 반 칸쯤의 여유를 더 주었고, 측정에 앞서 같은 코드를 작은 객체로 한 번 실행한 뒤 System.gc()로 힙을 정리했습니다(이 준비 단계의 GC는 세지 않았습니다). Minor GC 횟수에는 끝까지 수행된 것만 넣었습니다. JVM이 Old의 빈자리가 모자랄 것으로 보고 하지 않은 것과 승격에 실패해 끝내지 못한 것도 로그에는 Pause Young으로 남지만 횟수에서 뺐습니다. 누수가 있는데 40틱을 버틴 41가지 조합은 400틱까지 실행해 모두 OutOfMemoryError로 끝나는 것을 확인했습니다. 멈춤 시간은 화면에 넣지 않았습니다. 이 프로그램처럼 객체가 크고 수가 적으면 Pause Young과 Pause Full의 평균이 비슷했고(이 컴퓨터에서 14.2ms와 15.0ms), 10KB짜리 객체를 많이 만드는 프로그램을 Serial GC(64MB 힙)로 실행했을 때는 Pause Young 평균 1.3ms, Pause Full 평균 7.0ms였습니다. 이 시간은 실행할 때마다 달라집니다. 이 컴퓨터에서 옵션 없이 실행하면 JDK 21은 G1을 고릅니다. G1이나 ZGC는 힙을 더 잘게 나누고 애플리케이션과 동시에 일하는 등 방식이 달라서, 이 실습의 횟수와 순서는 Serial GC에서만 맞습니다. 새 객체 영역과 오래된 객체 영역을 나누어 다루고 참조가 남은 객체는 치우지 못한다는 원리는 같습니다.</p>
 <p>앞 실습: <a href="../../lab/stack/">스택과 힙</a> · 다음 실습: <a href="../../lab/jit/">JIT 워밍업</a></p>
   </div>
 
@@ -237,6 +236,6 @@ record Event(long id, long tick) {}</pre>
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=e2cdde2d95"></script>
+<script src="../../app.js?v=6637e6cb7c"></script>
 </body>
 </html>

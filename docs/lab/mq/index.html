@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=e2cdde2d95">
+<link rel="stylesheet" href="../../app.css?v=6637e6cb7c">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 한 서버가 다른 서버를 직접 호출해 끝날 때까지 기다리면, 상대가 느린 만큼 응답이 늦어지고 상대가 멈춰 있으면 요청까지 실패한다. 메시지 큐는 두 서버 사이에 메시지를 쌓아 두는 곳을 두어, 보내는 쪽은 결과를 기다리지 않고 응답하고 받는 쪽은 멈췄다가 살아난 뒤에 밀린 메시지부터 처리하게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — 주문 뒤 확인 메일 보내기, 올린 이미지의 썸네일 만들기처럼 응답에 바로 필요하지 않은 뒷일을 넘길 때 쓰며, RabbitMQ, Kafka, Amazon SQS 같은 도구가 이 일을 한다. 한 사건을 여러 서비스가 각자 받아 처리해야 할 때도 쓴다. 결제 승인처럼 결과를 받아야 다음 단계로 갈 수 있는 일은 직접 호출을 그대로 쓴다.</p>
 <p>주문이 들어오면 확인 메일을 보내야 합니다. 주문 서버가 메일 서버를 직접 호출해 끝날 때까지 기다릴 수도 있고, &quot;메일 보내 주세요&quot;라는 메시지를 큐에 넣어 두고 바로 응답할 수도 있습니다.</p>
-<p>개념 모형 · 개념 모형(실제 메시지 큐로 확인하지 않음)</p>
+<p>실행으로 대조 · 36개 조합을 Spring Boot 4.1.1(주문 서버·메일 서버)과 RabbitMQ 4.4.1(Docker rabbitmq:4)·Spring AMQP 4.1.1로 실행해 대조(화면의 메서드를 그대로 컴파일). 응답 시간은 이 컴퓨터에서 잰 값</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>메시지 큐</dt>
@@ -62,10 +62,10 @@
 </ul>
 <h2>처음 설정으로 실행하면</h2>
 <ol>
-<li>주문 3건이 차례로 들어옵니다. 주문을 DB에 저장하는 데 0.05초, 확인 메일 한 통을 보내는 데 1초가 걸립니다.</li>
-<li>주문 1: 저장(0.05초)한 뒤 메일 서버를 호출하고 끝날 때까지 기다립니다(1초). 사용자는 1.05초 뒤에야 응답을 받습니다.</li>
-<li>주문 2: 저장(0.05초)한 뒤 메일 서버를 호출하고 끝날 때까지 기다립니다(1초). 사용자는 1.05초 뒤에야 응답을 받습니다.</li>
-<li>주문 3: 저장(0.05초)한 뒤 메일 서버를 호출하고 끝날 때까지 기다립니다(1초). 사용자는 1.05초 뒤에야 응답을 받습니다.</li>
+<li>주문 3건이 차례로 들어옵니다(앞 주문의 응답을 받은 뒤에 다음 주문이 들어옵니다). 주문 서버는 주문을 저장한 뒤 예시로 만든 mailClient로 메일 서버를 직접 호출합니다(mailClient는 스프링의 RestClient로 메일 서버에 요청을 보냅니다). 메일 서버가 확인 메일 한 통을 보내는 데는 1초가 걸립니다. 아래의 응답 시간은 이 컴퓨터에서 실제로 실행해 잰 값입니다.</li>
+<li>주문 1: 저장한 뒤 메일 서버를 호출하고 끝날 때까지 기다립니다(1초). 사용자는 1.02초 뒤에야 응답을 받습니다.</li>
+<li>주문 2: 저장한 뒤 메일 서버를 호출하고 끝날 때까지 기다립니다(1초). 사용자는 1.02초 뒤에야 응답을 받습니다.</li>
+<li>주문 3: 저장한 뒤 메일 서버를 호출하고 끝날 때까지 기다립니다(1초). 사용자는 1.02초 뒤에야 응답을 받습니다.</li>
 </ol>
 <h3>실행 결과</h3>
 <ul>
@@ -76,12 +76,12 @@
 <pre>// 메서드만 보임 (클래스 선언, import, 예시로 만든 Order·OrderDto·orderService 등의 선언은 생략)
 @PostMapping(&quot;/orders&quot;)
 OrderDto order(@RequestBody OrderRequest req) {
-    Order order = orderService.save(req);          // 0.05초
+    Order order = orderService.save(req);          // 주문을 저장한다
     mailClient.sendConfirm(order);                 // 메일 서버를 직접 호출하고 기다린다
     return OrderDto.of(order);                     // 메일이 끝나야 응답
 }</pre>
 <h2>이 모형의 전제</h2>
-<p>개념을 설명하기 위한 모델이며 실제 메시지 큐를 실행해 확인한 결과는 아닙니다. 시간 값(저장 0.05초, 큐에 넣기 0.01초, 타임아웃 3초)은 예시입니다. 직접 호출에서도 타임아웃과 예외 처리를 넣어 주문 실패를 막을 수 있고, 큐 자체가 죽는 경우와 메시지 유실, 중복 전달, 순서 문제는 여기서 다루지 않았습니다. 코드의 rabbitTemplate.convertAndSend(스프링 AMQP의 RabbitTemplate)와 @RabbitListener는 RabbitMQ를 쓸 때의 예시이고 실행하지 않았습니다. 이 두 곳은 스프링 AMQP의 공식 시그니처만 옮긴 대역과 함께 컴파일되는 것까지만 확인했습니다(verify/spring/cmp_mq.js).</p>
+<p>36가지 조합(주문 수는 1건, 3건, 5건)을 모두 실제로 실행해 대조했습니다. 화면의 메서드는 그대로 두고 화면에서 생략한 선언만 더해 JDK 21.0.12.1에서 컴파일한 뒤, Spring Boot 4.1.1(내장 톰캣)과 Spring Framework 7.0.9로 주문 서버와 메일 서버를 이 컴퓨터의 127.0.0.1에 띄웠습니다. 큐 방식은 RabbitMQ 4.4.1(Docker의 공식 이미지 rabbitmq:4)과 Spring AMQP 4.1.1(스프링 부트의 자동 설정이 만든 RabbitTemplate, 그리고 @RabbitListener), RabbitMQ 자바 클라이언트 5.30.0으로 실행했습니다. 더한 선언은 모두 예시로 만든 것입니다. orderService.save는 주문을 메모리에 저장하고 번호를 붙이며(데이터베이스를 쓰지 않아 저장에 걸리는 시간은 거의 없습니다), mailClient.sendConfirm은 RestClient로 메일 서버의 POST /mail을 부르고, mailSender.sendConfirm은 메일 한 통을 보내는 시간(0.2초, 1초, 3초)만큼 기다리며, 큐 방식에서는 Queue 빈이 큐 order-created를 만듭니다. 주문은 POST /orders 요청을 하나씩 차례로 보냈습니다. 주문 한 건의 응답 시간은 이 컴퓨터에서 잰 값입니다. 방식, 메일 한 통의 시간, 메일 서버 상태가 같은 주문 9건(주문 수가 1건, 3건, 5건인 실행을 합침)의 가운데값을 0.001초까지 적었고, 실행할 때마다 조금씩 달라집니다. 실행을 시작한 뒤의 첫 요청은 가운데값보다 오래 걸렸습니다(메일 한 통이 0.2초인 직접 호출의 첫 요청이 0.624초, 큐 방식의 첫 요청이 0.349초). 큐에 가장 많이 쌓인 수는 RabbitMQ 안에서 1ms마다 읽은 값으로, 아직 넘겨주지 않은 메시지와 넘겨주고 확인을 기다리는 메시지를 더한 수의 최댓값입니다. 메일 서버가 정상인 조합에서 RabbitMQ는 메시지를 오는 대로 메일 서버에 넘겨주었고(RabbitMQ가 알려 준 받는 쪽의 prefetch는 250), 메시지는 메일을 다 보내고 확인이 간 뒤에 하나씩 큐에서 지워졌습니다. 주문이 모두 응답한 뒤에야 첫 메일이 끝났기 때문에 가장 많이 쌓인 수가 주문 수와 같았습니다. 주문이 훨씬 많이 이어지거나 메일이 훨씬 빨리 끝나면 이 수는 주문 수보다 작아집니다. &quot;죽어 있다&quot;는 메일 서버 프로그램이 떠 있지 않은 상태로 실행했습니다. 이때 직접 호출은 연결이 바로 거부되어 ResourceAccessException(원인 java.net.ConnectException)이 났고 주문 요청은 500으로 끝났으며, 저장된 주문은 남아 있었고, 메일 서버를 다시 띄운 뒤 1초를 지켜봐도 메일은 나가지 않았습니다. 메일 서버가 떠 있는데 응답만 하지 않거나 기계 자체가 꺼져 있으면 타임아웃이 날 때까지 기다리게 되는데, 그 경우는 실행하지 않았습니다. 큐 방식에서 메일 서버가 죽어 있는 조합은 주문을 다 보낸 뒤 RabbitMQ가 알려 준 값이 넘겨주지 않은 메시지가 주문 수만큼, 받는 쪽 0이었고, 메일 서버를 띄우자 넣은 차례대로 처리됐습니다. 직접 호출에서도 예외를 잡아 주문 실패를 막을 수 있고, 큐 자체가 죽는 경우와 메시지 유실, 중복 전달, 순서 문제, 받는 쪽을 여럿 둔 경우는 여기서 다루지 않았습니다. 대조는 verify/spring/cmp_mq.js가 합니다.</p>
 <p>앞 실습: <a href="../../lab/ratelimit/">요청 수 제한</a> · 다음 실습: <a href="../../lab/kafka/">Kafka 파티션과 컨슈머</a></p>
   </div>
 
@@ -174,6 +174,6 @@ OrderDto order(@RequestBody OrderRequest req) {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=e2cdde2d95"></script>
+<script src="../../app.js?v=6637e6cb7c"></script>
 </body>
 </html>

@@ -1,1 +1,1 @@
-Lab.verify({ ctx: ['part', 'The trend is the same as in measurements on JDK 21 (the numbers come from the model)'] });
+Lab.verify({ ctx: ['run', 'Values actually measured for all 54 combinations with JDK 21 on Linux'] });

@@ -1,1 +1,1 @@
-Lab.verify({ gc: ['part', 'Only the direction was checked on JDK 21 (the numbers are from the model)'] });
+Lab.verify({ gc: ['run', 'All 324 combinations checked against the GC log of the Serial GC on JDK 21'] });

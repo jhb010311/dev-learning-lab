@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=fa981c69c2">
+<link rel="stylesheet" href="../../app.css?v=4c16fc266a">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -33,8 +33,8 @@
 <p><b>Adding threads does not keep making things faster</b></p>
 <p><b>Why it exists</b> — If a new thread is created every time a task arrives, the number of threads grows without limit when requests pile up. Threads added after the CPU is already fully busy add no throughput and only take up memory, and creating and destroying threads costs something for every task. A thread pool creates a fixed number of threads in advance and reuses them, so the number of threads running at the same time can be capped to suit the kind of work.</p>
 <p><b>Where it's used today</b> — Tomcat handles requests with threads from a thread pool (server.tomcat.threads.max), and in Java code, tasks such as image conversion or external API calls are handed to a pool with ExecutorService. For computation-heavy tasks the pool size is set near the number of cores, and for tasks that wait for a database or an external response it is set much larger. For tasks that mostly wait, virtual threads are sometimes used instead.</p>
-<p>A CPU core runs only one thread at any given moment. When more threads want to run than there are cores, the operating system runs them in turn, each for a short time (context switching). Throughput then stops growing, and only the time for one task to finish gets longer. The right number of threads is completely different depending on whether the tasks mostly compute or mostly wait.</p>
-<p>Partly checked against real execution · The trend is the same as in measurements on JDK 21 (the numbers come from the model)</p>
+<p>A CPU core runs only one thread at any given moment. When more threads want to run than there are cores, the operating system runs them in turn, each for a short time (context switching). Throughput then stops growing, and only the time for one task to finish gets longer. The right number of threads is completely different depending on whether the tasks mostly compute or mostly wait. The numbers on screen are values actually measured on Linux with JDK 21.</p>
+<p>Checked against real execution · Values actually measured for all 54 combinations with JDK 21 on Linux</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Processes and threads</dt>
@@ -48,22 +48,22 @@
 </dl>
 <h2>Try these</h2>
 <ul>
-<li><b>Default settings</b> — 4 cores and 16 threads that do computation. Throughput is the same as with 4 threads, and only the time for one task to finish becomes 4 times as long.</li>
-<li><b>Threads matched to the number of cores</b> — Throughput is the same, and every task finishes without waiting.</li>
-<li><b>Mostly waiting, 4 threads</b> — The threads are waiting most of the time, so the CPU sits idle.</li>
-<li><b>Mostly waiting, 40 threads</b> — While one thread waits, other threads use the CPU, so throughput becomes 10 times as high.</li>
-<li><b>Even more threads</b> — 80 threads. The CPU is already fully used, so throughput stays the same.</li>
+<li><b>Default settings</b> — 4 cores and 16 threads that do computation. Throughput is about the same as with 4 threads (342 and 348 per second), and only the time for one task to finish becomes about 4.1 times as long.</li>
+<li><b>Threads matched to the number of cores</b> — One thread for each core. 348 tasks are handled per second, and one task finishes in 11.5ms.</li>
+<li><b>Mostly waiting, 4 threads</b> — The threads are waiting most of the time, so the CPU sits idle (CPU usage 11%).</li>
+<li><b>Mostly waiting, 40 threads</b> — While one thread waits, other threads use the CPU, so throughput becomes about 8.3 times that of 4 threads.</li>
+<li><b>Even more threads</b> — 80 threads. The CPU is already fully used (usage 99%), so throughput is about the same as with 40 threads (369 and 333 per second).</li>
 </ul>
 <h2>Running with the default settings</h2>
 <ol>
-<li>Cores: 4. Threads: 16. Each thread computes without a break.</li>
-<li>At any given moment, the average number of threads that want the CPU is 16 (16 × 100%). The number of cores is 4, so there are not enough cores. The operating system puts the threads on the cores in turn, each for a short time.</li>
-<li>Each time the operating system switches threads, it saves the state of the thread that was running and loads the state of the next one. About 4 threads share each core, so each thread is stopped whenever it is not its turn. The total amount of work done stays at what the cores (4) can do, and only the time for each task to finish gets longer.</li>
-<li>Result: CPU usage 100%, tasks handled per second: 40, time for one task to finish: 0.4s (0.1s when it runs alone). With the number of threads set to 4, the values become 40 per second and 0.1s per task.</li>
+<li>Cores: 4. Threads: 16. One task is a computation that takes about 10ms when it has a core to itself, and each thread computes without a break.</li>
+<li>At any given moment, the average number of threads that want the CPU is 16 (16 × 100%). The number of cores is 4, so there are not enough cores. The operating system puts the threads on the cores in turn, each for a short time. The measured CPU usage is 100%.</li>
+<li>Context switches counted by the Linux kernel per second: 1072. Of these, 1016 are a thread that was using the CPU being preempted by another thread (nonvoluntary), and 56 are a thread giving up the CPU by itself in order to wait (voluntary). About 4 threads share each core, so each thread is stopped whenever it is not its turn.</li>
+<li>Result: tasks handled per second: 342, average time for one task to finish: 46.8ms (about 10ms when it does not compete with other threads for a core). Measured with the number of threads set to 4, the values were 348 per second and 11.5ms per task.</li>
 </ol>
 <h3>Result of this run</h3>
 <ul>
-<li>For tasks that mostly compute, having more threads than cores does not increase throughput. The threads share the cores, so each task just finishes later. Each thread also uses memory of its own (its stack), so a number of threads close to the number of cores is appropriate.</li>
+<li>Tasks that mostly compute ran on more threads than cores. Throughput was 348 per second with 4 threads and is 342 now, which is about the same, and the time for one task to finish went from 11.5ms to 46.8ms, 4.1 times as long. The threads share the cores, so each task just finishes later. Each thread also uses memory of its own (its stack), so a number of threads close to the number of cores is appropriate.</li>
 <li>A web server has far more threads for handling requests than it has cores (with the default settings, the embedded Tomcat in Spring Boot allows up to 200, set by server.tomcat.threads.max) because most of the time spent handling a request goes to waiting for a database or an external response.</li>
 </ul>
 <h2>Code</h2>
@@ -73,11 +73,11 @@
 ExecutorService pool = Executors.newFixedThreadPool(16);
 
 for (Photo photo : photos) {
-    pool.submit(() -&gt; resize(photo));
+    pool.submit(() -&gt; resize(photo));              // one task = about 10ms of computation
 }
 // Photo, photos, and resize() are names made up for this example (only the needed part is shown)</pre>
 <h2>Assumptions of this model</h2>
-<p>This model assumes that one task uses the CPU for 0.1s. The trend is the same as in results actually measured on JDK 21 in our test environment (12 logical cores). For tasks that mostly compute, throughput was 102 tasks per second with 1 thread, 562 with 6, 768 with 12, 820 with 24, and 826 with 48, so it stopped growing near the number of cores. For tasks that mostly wait (1ms of computation + 9ms of waiting), it was 1,104 with 12 threads, 4,417 with 48, 7,871 with 120, 8,202 with 240, and 8,144 with 480, so it grew up to about 10 times the number of cores and then stopped. Even with far more threads than cores, throughput did not drop noticeably. The cost of the switching itself was too small to show up in this measurement, which is why the model does not include a drop in throughput either. The measured throughput is not exactly proportional to the number of cores because the 12 logical cores share 6 physical cores. The formula for the suitable number of threads is a widely cited guideline in the field of Java concurrency.</p>
+<p>The numbers on screen are not calculated by a model. All of them are measured values. A program that queues tasks in a fixed-size thread pool, as in the code on screen, was run in 54 combinations in a Linux container (Docker Desktop, kernel 6.18.33.2-microsoft-standard-WSL2, JDK 21.0.13.1 from the official image eclipse-temurin:21-jre). The number of cores was set by pinning the process to 1, 2, or 4 different physical cores with the --cpuset-cpus option of Docker (the CPU is AMD Ryzen 5 5600 6-Core Processor). A task that mostly computes is a fixed amount of computation (about 10ms on one core when nothing interferes), and for a task that mostly waits, Thread.sleep(90) after the same computation stands in for waiting for an external response. Other programs were running on the same computer during the measurement. So for each combination, 6 seconds were measured and the values of the 3 consecutive seconds with the most finished tasks were taken, this was repeated 4 times, and the values of the repetition with the highest throughput are shown on screen. Some variation still remains (for example, the throughput per second of 4 threads that mostly compute on 4 cores was 312.7, 302.3, 348.0, 346.7 across the repetitions), so small differences between nearby values carry no meaning, and the numbers vary with the computer and from run to run. CPU usage is the CPU time used by the process divided by the measurement time and the number of cores, so it also includes time used by JVM threads other than the worker threads (in some combinations with only one or two threads it is higher than the calculation), and the number of context switches is the sum of voluntary_ctxt_switches and nonvoluntary_ctxt_switches, which the Linux kernel counts for each thread and reports in /proc. The numbers of threads in each state in the diagram are averages calculated from the measured CPU usage and throughput. &quot;Number of cores × (1 + wait time ÷ compute time)&quot; is a widely cited guideline in the field of Java concurrency. The default maximum of 200 threads for the embedded Tomcat in Spring Boot was not verified in this run. It is the value in the Spring Boot documentation.</p>
 <p>Previous lab: <a href="../../lab/threadpool/">Thread pool</a> · Next lab: <a href="../../lab/parallel/">Sequential and parallel calls</a></p>
   </div>
 
@@ -170,6 +170,6 @@ for (Photo photo : photos) {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=fa981c69c2"></script>
+<script src="../../app.js?v=4c16fc266a"></script>
 </body>
 </html>

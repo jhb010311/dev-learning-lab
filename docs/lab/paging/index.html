@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=e2cdde2d95">
+<link rel="stylesheet" href="../../app.css?v=6637e6cb7c">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 페이지 번호로 나누는 OFFSET 방식은 DB가 건너뛸 행까지 모두 읽어야 해서, 데이터가 많은 목록의 뒤쪽 페이지나 계속 내려 보는 화면에서 점점 느려진다. 키셋(커서) 페이징은 페이지 번호 대신 마지막으로 받은 글의 정렬 키를 다음 요청의 조건으로 넘겨, 정렬 키에 인덱스가 있으면 몇 번째 페이지든 읽는 행의 수를 페이지 크기만큼으로 줄인다.</p>
 <p><b>지금 어디에 쓰나</b> — 피드, 댓글, 알림처럼 아래로 내리며 이어서 불러오는 화면과, 큰 테이블을 처음부터 끝까지 나눠 읽는 일괄 처리에 쓴다. 넘기는 사이에 새 글이 들어와도 같은 글이 두 번 나오지 않는다. 원하는 페이지 번호로 바로 이동해야 하는 게시판처럼 임의의 위치로 건너뛰어야 하는 화면에서는 OFFSET 방식을 쓴다.</p>
 <p>게시글 목록을 최신순으로 페이지마다 나눠 보여 줍니다. OFFSET 방식은 앞 페이지의 행을 전부 읽고 버린 뒤에야 원하는 페이지에 도착합니다. 키셋(커서) 방식은 &quot;마지막으로 본 글 다음부터&quot;를 인덱스로 바로 찾아갑니다.</p>
-<p>일부만 실행으로 확인 · 결과 내용은 SQLite로 확인, 읽는 행 수는 문서 기준</p>
+<p>실행으로 대조 · MySQL 8.4에서 예순 가지 조합을 실행해 대조 (읽은 행은 Handler_read 값)</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>OFFSET 페이징과 키셋(커서) 페이징</dt>
@@ -72,7 +72,7 @@ SELECT id, title, created_at
  ORDER BY id DESC
  LIMIT 20 OFFSET 19980;</pre>
 <h2>이 모형의 전제</h2>
-<p>글 100만 개가 id 순으로 정렬돼 있고 id에 인덱스(기본 키)가 있다고 가정했습니다. OFFSET으로 건너뛰는 행도 서버 안에서는 계산해야 하므로 OFFSET이 크면 비효율적일 수 있다는 것은 PostgreSQL 공식 문서(LIMIT and OFFSET)의 설명입니다. MySQL 문서에서는 같은 문장을 확인하지 못했습니다. 정렬 기준이 id가 아니라 등록 시각처럼 값이 겹칠 수 있는 컬럼이면, 키셋 조건에 (등록 시각, id)처럼 겹치지 않는 컬럼을 함께 써야 합니다. 행 수는 계산값이며 실제 DB에서 측정한 것은 아닙니다. 결과의 내용은 실제 SQL 엔진(SQLite)에서 확인했습니다. 두 방식이 같은 페이지에서 같은 글을 돌려줬고, 새 글이 하나 끼어든 뒤 OFFSET의 다음 페이지 첫 줄에는 앞 페이지의 마지막 글이 다시 나왔으며 키셋에서는 그다음 글이 나왔습니다.</p>
+<p>MySQL 8.4.11에서 post 테이블에 글 100만 개(id 1부터 1,000,000까지, id가 기본 키)를 넣고 예순 가지 조합을 모두 실행해 대조했습니다. 읽은 행은 쿼리를 실행한 뒤 SHOW SESSION STATUS로 본 Handler_read_key와 Handler_read_prev의 합(스토리지 엔진에서 행을 읽은 횟수)이고, 버린 행은 거기서 돌려받은 행 수를 뺀 값입니다. InnoDB는 인덱스의 맨 끝에서 시작하는 읽기 한 번을 Handler_read_last와 Handler_read_key 양쪽에 올리므로 한 번만 셌습니다. EXPLAIN에서 OFFSET 쿼리는 type이 index, key가 PRIMARY, Extra가 Backward index scan으로 나왔고, 조건이 있는 키셋 쿼리는 type이 range, key가 PRIMARY였습니다. MySQL(InnoDB)의 기본 키 인덱스에는 행 전체가 함께 저장돼 있어, 이 인덱스를 따라 읽는 것이 곧 행을 읽는 것입니다. 새 글이 끼어드는 경우는 다른 커넥션에서 글 하나를 실제로 등록한 뒤 다음 페이지를 읽었습니다. OFFSET에서는 다음 페이지의 첫 줄에 앞 페이지의 마지막 글이 다시 나왔고, 키셋에서는 그다음 글이 나왔습니다. 정렬 기준이 id가 아니라 등록 시각처럼 값이 겹칠 수 있는 컬럼이면, 키셋 조건에 (등록 시각, id)처럼 겹치지 않는 컬럼을 함께 써야 합니다.</p>
 <p>앞 실습: <a href="../../lab/windowfn/">윈도우 함수</a> · 다음 실습: <a href="../../lab/viewproc/">뷰, 프로시저, 트리거</a></p>
   </div>
 
@@ -165,6 +165,6 @@ SELECT id, title, created_at
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=e2cdde2d95"></script>
+<script src="../../app.js?v=6637e6cb7c"></script>
 </body>
 </html>

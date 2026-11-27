@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=fa981c69c2">
+<link rel="stylesheet" href="../../app.css?v=4c16fc266a">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -33,8 +33,8 @@
 <p><b>Who reclaims discarded objects, and when?</b></p>
 <p><b>Why it exists</b> — In a language where you handle memory directly, such as C, the developer must release memory after use, and mistakes such as forgetting to release it or using memory that has already been released break the program. Java's GC lets the JVM find and clear objects that cannot be reached from anywhere, so that developers do not have to write code that returns memory.</p>
 <p><b>Where it's used today</b> — A Java program runs GC whenever the JVM needs it, without your turning it on. Developers look into GC when they search for the cause of an occasional pause in responses, when they decide the heap size and the kind of GC such as G1, and when an OutOfMemoryError occurs and they use the GC log and a heap dump to find objects that keep staying in memory.</p>
-<p>Garbage collection (GC) is the JVM automatically reclaiming the memory of objects that are no longer used. New objects are created in eden, and when eden fills up, a minor GC picks out only the live objects and moves them. Objects that survive several times are promoted to the old generation, and when the old generation fills up, a full GC runs, which takes much longer. A memory leak is the buildup of objects that are no longer needed but cannot be collected because something still refers to them, and this lab also shows what happens to the heap when there is a leak.</p>
-<p>Partly checked against real execution · Only the direction was checked on JDK 21 (the numbers are from the model)</p>
+<p>Garbage collection (GC) is the JVM automatically reclaiming the memory of objects that are no longer used. New objects are created in eden, and when eden fills up, a minor GC picks out only the live objects and moves them. Objects that survive several times are promoted to the old generation, and when the old generation does not have enough room for more promotions, a full GC runs and cleans up the whole heap. A memory leak is the buildup of objects that are no longer needed but cannot be collected because something still refers to them, and this lab also shows what happens to the heap when there is a leak.</p>
+<p>Checked against real execution · All 324 combinations checked against the GC log of the Serial GC on JDK 21</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Garbage collection (GC)</dt>
@@ -60,91 +60,90 @@
 <li><b>With many long-lived objects</b> — More objects are promoted to the old generation, and full GCs start to run.</li>
 <li><b>Creating objects faster</b> — Eden fills up sooner, so minor GCs become more frequent.</li>
 <li><b>With a larger heap</b> — The number of GCs goes down.</li>
-<li><b>Memory leak</b> — Even though GCs run, the old generation does not empty, and the run ends with an OutOfMemoryError.</li>
+<li><b>Memory leak</b> — Full GCs run again and again, but the free room only shrinks, and the run ends with an OutOfMemoryError.</li>
 <li><b>A leak with only a larger heap</b> — This only delays the point of failure.</li>
 </ul>
 <h2>Running with the default settings</h2>
 <ol>
-<li>Tick 1: 5 objects are created. Eden: 5/20 slots in use.</li>
-<li>Tick 2: 5 objects are created. Eden: 10/20 slots in use.</li>
-<li>Tick 3: 5 objects are created. Eden: 15/20 slots in use.</li>
-<li>Tick 4: 5 objects are created. Eden: 20/20 slots in use.</li>
-<li>Tick 5: Eden is full. A minor GC examines only the young generation (20 objects). It discards the objects that are not referenced (18) and moves the live objects (2). Moved to the survivor space: 2. Promoted to the old generation: 0. Eden is now empty. The application pauses briefly (a pause of 1).</li>
-<li>Tick 5: 5 objects are created. Eden: 5/20 slots in use.</li>
-<li>Tick 6: 5 objects are created. Eden: 10/20 slots in use.</li>
-<li>Tick 7: 5 objects are created. Eden: 15/20 slots in use.</li>
-<li>Tick 8: 5 objects are created. Eden: 20/20 slots in use.</li>
-<li>Tick 9: Eden is full. A minor GC examines only the young generation (22 objects). It discards the objects that are not referenced (18) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2. Eden is now empty. The application pauses briefly (a pause of 1).</li>
-<li>Tick 9: 5 objects are created. Eden: 5/20 slots in use.</li>
-<li>Tick 10: 5 objects are created. Eden: 10/20 slots in use.</li>
-<li>Tick 11: 5 objects are created. Eden: 15/20 slots in use.</li>
-<li>Tick 12: 5 objects are created. Eden: 20/20 slots in use.</li>
-<li>Tick 13: Eden is full. A minor GC examines only the young generation (22 objects). It discards the objects that are not referenced (18) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2. Eden is now empty. The application pauses briefly (a pause of 1).</li>
-<li>Tick 13: 5 objects are created. Eden: 5/20 slots in use.</li>
-<li>Tick 14: 5 objects are created. Eden: 10/20 slots in use.</li>
-<li>Tick 15: 5 objects are created. Eden: 15/20 slots in use.</li>
-<li>Tick 16: 5 objects are created. Eden: 20/20 slots in use.</li>
-<li>Tick 17: Eden is full. A minor GC examines only the young generation (22 objects). It discards the objects that are not referenced (18) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2. Eden is now empty. The application pauses briefly (a pause of 1).</li>
-<li>Tick 17: 5 objects are created. Eden: 5/20 slots in use.</li>
-<li>Tick 18: 5 objects are created. Eden: 10/20 slots in use.</li>
-<li>Tick 19: 5 objects are created. Eden: 15/20 slots in use.</li>
-<li>Tick 20: 5 objects are created. Eden: 20/20 slots in use.</li>
-<li>Tick 21: Eden is full. A minor GC examines only the young generation (22 objects). It discards the objects that are not referenced (18) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2. Eden is now empty. The application pauses briefly (a pause of 1).</li>
-<li>Tick 21: 5 objects are created. Eden: 5/20 slots in use.</li>
-<li>Tick 22: 5 objects are created. Eden: 10/20 slots in use.</li>
-<li>Tick 23: 5 objects are created. Eden: 15/20 slots in use.</li>
-<li>Tick 24: 5 objects are created. Eden: 20/20 slots in use.</li>
-<li>Tick 25: Eden is full. A minor GC examines only the young generation (22 objects). It discards the objects that are not referenced (18) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2. Eden is now empty. The application pauses briefly (a pause of 1).</li>
-<li>Tick 25: 5 objects are created. Eden: 5/20 slots in use.</li>
-<li>Tick 26: 5 objects are created. Eden: 10/20 slots in use.</li>
-<li>Tick 27: 5 objects are created. Eden: 15/20 slots in use.</li>
-<li>Tick 28: 5 objects are created. Eden: 20/20 slots in use.</li>
-<li>Tick 29: Eden is full. A minor GC examines only the young generation (22 objects). It discards the objects that are not referenced (18) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2. Eden is now empty. The application pauses briefly (a pause of 1).</li>
-<li>Tick 29: 5 objects are created. Eden: 5/20 slots in use.</li>
-<li>Tick 30: 5 objects are created. Eden: 10/20 slots in use.</li>
-<li>Tick 31: 5 objects are created. Eden: 15/20 slots in use.</li>
-<li>Tick 32: 5 objects are created. Eden: 20/20 slots in use.</li>
-<li>Tick 33: Eden is full. A minor GC examines only the young generation (22 objects). It discards the objects that are not referenced (18) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2. Eden is now empty. The application pauses briefly (a pause of 1).</li>
-<li>Tick 33: 5 objects are created. Eden: 5/20 slots in use.</li>
-<li>Tick 34: 5 objects are created. Eden: 10/20 slots in use.</li>
-<li>Tick 35: 5 objects are created. Eden: 15/20 slots in use.</li>
-<li>Tick 36: 5 objects are created. Eden: 20/20 slots in use.</li>
-<li>Tick 37: Eden is full. A minor GC examines only the young generation (22 objects). It discards the objects that are not referenced (18) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2. Eden is now empty. The application pauses briefly (a pause of 1).</li>
-<li>Tick 37: 5 objects are created. Eden: 5/20 slots in use.</li>
-<li>Tick 38: 5 objects are created. Eden: 10/20 slots in use.</li>
-<li>Tick 39: 5 objects are created. Eden: 15/20 slots in use.</li>
-<li>Tick 40: 5 objects are created. Eden: 20/20 slots in use.</li>
+<li>Tick 1: 5 objects are created. Eden: 5/22 slots in use.</li>
+<li>Tick 2: 5 objects are created. Eden: 10/22 slots in use.</li>
+<li>Tick 3: 5 objects are created. Eden: 15/22 slots in use.</li>
+<li>Tick 4: 5 objects are created. Eden: 20/22 slots in use.</li>
+<li>Tick 5: Eden is full. A minor GC examines only the young generation (objects: 22). It discards the objects that are not referenced (19) and moves the live objects (3). Moved to the survivor space: 3. Promoted to the old generation: 0. Eden is now empty. All threads of the application are paused during this time.</li>
+<li>Tick 5: 5 objects are created. Eden: 3/22 slots in use.</li>
+<li>Tick 6: 5 objects are created. Eden: 8/22 slots in use.</li>
+<li>Tick 7: 5 objects are created. Eden: 13/22 slots in use.</li>
+<li>Tick 8: 5 objects are created. Eden: 18/22 slots in use.</li>
+<li>Tick 9: Eden is full. A minor GC examines only the young generation (objects: 25). It discards the objects that are not referenced (20) and moves the live objects (5). Moved to the survivor space: 2. Promoted to the old generation: 3 (survived once more in the survivor space: 3). Eden is now empty. All threads of the application are paused during this time.</li>
+<li>Tick 9: 5 objects are created. Eden: 1/22 slots in use.</li>
+<li>Tick 10: 5 objects are created. Eden: 6/22 slots in use.</li>
+<li>Tick 11: 5 objects are created. Eden: 11/22 slots in use.</li>
+<li>Tick 12: 5 objects are created. Eden: 16/22 slots in use.</li>
+<li>Tick 13: 5 objects are created. Eden: 21/22 slots in use.</li>
+<li>Tick 14: Eden is full. A minor GC examines only the young generation (objects: 24). It discards the objects that are not referenced (20) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2 (survived once more in the survivor space: 2). Eden is now empty. All threads of the application are paused during this time.</li>
+<li>Tick 14: 5 objects are created. Eden: 4/22 slots in use.</li>
+<li>Tick 15: 5 objects are created. Eden: 9/22 slots in use.</li>
+<li>Tick 16: 5 objects are created. Eden: 14/22 slots in use.</li>
+<li>Tick 17: 5 objects are created. Eden: 19/22 slots in use.</li>
+<li>Tick 18: Eden is full. A minor GC examines only the young generation (objects: 24). It discards the objects that are not referenced (20) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2 (survived once more in the survivor space: 2). Eden is now empty. All threads of the application are paused during this time.</li>
+<li>Tick 18: 5 objects are created. Eden: 2/22 slots in use.</li>
+<li>Tick 19: 5 objects are created. Eden: 7/22 slots in use.</li>
+<li>Tick 20: 5 objects are created. Eden: 12/22 slots in use.</li>
+<li>Tick 21: 5 objects are created. Eden: 17/22 slots in use.</li>
+<li>Tick 22: 5 objects are created. Eden: 22/22 slots in use.</li>
+<li>Tick 23: Eden is full. A minor GC examines only the young generation (objects: 24). It discards the objects that are not referenced (20) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2 (survived once more in the survivor space: 2). Eden is now empty. All threads of the application are paused during this time.</li>
+<li>Tick 23: 5 objects are created. Eden: 5/22 slots in use.</li>
+<li>Tick 24: 5 objects are created. Eden: 10/22 slots in use.</li>
+<li>Tick 25: 5 objects are created. Eden: 15/22 slots in use.</li>
+<li>Tick 26: 5 objects are created. Eden: 20/22 slots in use.</li>
+<li>Tick 27: Eden is full. A minor GC examines only the young generation (objects: 24). It discards the objects that are not referenced (19) and moves the live objects (5). Moved to the survivor space: 3. Promoted to the old generation: 2 (survived once more in the survivor space: 2). Eden is now empty. All threads of the application are paused during this time.</li>
+<li>Tick 27: 5 objects are created. Eden: 3/22 slots in use.</li>
+<li>Tick 28: 5 objects are created. Eden: 8/22 slots in use.</li>
+<li>Tick 29: 5 objects are created. Eden: 13/22 slots in use.</li>
+<li>Tick 30: 5 objects are created. Eden: 18/22 slots in use.</li>
+<li>Tick 31: Eden is full. A minor GC examines only the young generation (objects: 25). It discards the objects that are not referenced (20) and moves the live objects (5). Moved to the survivor space: 2. Promoted to the old generation: 3 (survived once more in the survivor space: 3). Eden is now empty. All threads of the application are paused during this time.</li>
+<li>Tick 31: 5 objects are created. Eden: 1/22 slots in use.</li>
+<li>Tick 32: 5 objects are created. Eden: 6/22 slots in use.</li>
+<li>Tick 33: 5 objects are created. Eden: 11/22 slots in use.</li>
+<li>Tick 34: 5 objects are created. Eden: 16/22 slots in use.</li>
+<li>Tick 35: 5 objects are created. Eden: 21/22 slots in use.</li>
+<li>Tick 36: Eden is full. A minor GC examines only the young generation (objects: 24). It discards the objects that are not referenced (20) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2 (survived once more in the survivor space: 2). Eden is now empty. All threads of the application are paused during this time.</li>
+<li>Tick 36: 5 objects are created. Eden: 4/22 slots in use.</li>
+<li>Tick 37: 5 objects are created. Eden: 9/22 slots in use.</li>
+<li>Tick 38: 5 objects are created. Eden: 14/22 slots in use.</li>
+<li>Tick 39: 5 objects are created. Eden: 19/22 slots in use.</li>
+<li>Tick 40: Eden is full. A minor GC examines only the young generation (objects: 24). It discards the objects that are not referenced (20) and moves the live objects (4). Moved to the survivor space: 2. Promoted to the old generation: 2 (survived once more in the survivor space: 2). Eden is now empty. All threads of the application are paused during this time.</li>
+<li>Tick 40: 5 objects are created. Eden: 2/22 slots in use.</li>
 </ol>
 <h3>Result of this run</h3>
 <ul>
 <li>Most objects were discarded quickly, so minor GCs alone were enough. Dividing the heap into generations is efficient when the assumption that &quot;most objects die young&quot; holds.</li>
 </ul>
 <h2>Code</h2>
-<pre>// Heap: eden 20 slots, survivor 5 slots, old 40 slots
+<pre>// Heap: eden 22 slots, survivor 4 slots, old 44 slots (one slot = 4MB)
 // EventLoop and Event are names made up for this example (imports omitted, only the relevant parts kept).
 class EventLoop {
-    Map&lt;Long, Event&gt; recent = new HashMap&lt;&gt;();        // holds objects used for a while
-    Random random = new Random();
-    volatile boolean running = true;
+    static final int CELL = 4 * 1024 * 1024 - 16;         // array length that makes one object fill one heap slot (4MB)
+    static List&lt;Event&gt; held = new ArrayList&lt;&gt;(1000);      // list that holds objects while they are in use
 
     void run() {
-        long tick = 0, nextId = 0;
-        while (running) {                             // one pass = one tick
-            long now = ++tick;
-            recent.values().removeIf(x -&gt; x.tick() &lt;= now - 10);  // drops references older than 10 ticks
-            for (int i = 0; i &lt; 5; i++) {
-                Event e = new Event(nextId++, now);   // created in eden
-                int r = random.nextInt(100);
-                if (r &lt; 10) {                         // 10%
-                    recent.put(e.id(), e);            // referenced for 10 ticks
-                }
-            }                                         // the rest are discarded here
+        long nextId = 0;
+        for (long tick = 1; tick &lt;= 40; tick++) {         // one pass = one tick
+            long now = tick;
+            held.removeIf(x -&gt; x.until() &lt;= now);         // drops references whose time of use is over
+            for (int i = 0; i &lt; 5; i++) create(nextId++, now);
         }
     }
+
+    void create(long id, long now) {
+        byte[] body = new byte[CELL];                     // created in eden (one slot)
+        long kind = id % 10;                              // cycles through 0 to 9
+        if (kind &lt; 1) held.add(new Event(id, now + 10, body));  // 10%: referenced for 10 ticks
+    }                                                     // anything not added to the list is discarded here
 }
-record Event(long id, long tick) {}</pre>
+record Event(long id, long until, byte[] body) {}</pre>
 <h2>Assumptions of this model</h2>
-<p>This is a simple model of generational garbage collection in which all objects have the same size and the heap is counted in slots. The condition for promotion is lowered to &quot;survives two minor GCs&quot; (the real default maximum is 15, and the garbage collector adjusts it to the situation). The pause times 1 and 10 only express the relationship that a minor GC is much shorter than a full GC. Real collectors such as G1 and ZGC work differently, for example by dividing the heap into smaller parts and working concurrently with the application, but the principle is the same: the area for new objects and the area for old objects are handled separately, and objects that are still referenced cannot be reclaimed. The slot counts and GC counts are values of the model. However, the same situations were actually run in our test run (JDK 21, 64MB heap) to check the direction. Creating only objects that are discarded quickly gave 24 young collections and 0 full GCs. Mixing in objects that are held for a long time gave 7 full GCs (average pause: young 2.1ms, full 11.5ms). Continually adding objects to a list that is never cleared ended with an OutOfMemoryError after 37 repeated full GCs. With the heap enlarged to 128MB, the same leak ended with the same error after creating about twice as many objects.</p>
+<p>This model expresses in slots what the Serial GC of JDK 21 (Temurin 21.0.12) does, and one object fills one slot (4MB). The program on screen was run on a real JVM in all 324 combinations that you can choose on screen and checked against the GC log (-Xlog:gc*). For every combination, the tick at which each GC ran and its kind, the number of slots in use in eden, the survivor space, and the old generation before and after it, the old generation usage at the end, and whether an OutOfMemoryError occurred were all the same (324 / 324 matched, 3,750 GCs). The options were -XX:+UseSerialGC, a fixed heap size (-Xms, -Xmx, -Xmn), -XX:SurvivorRatio=5, -XX:MaxTenuringThreshold=1, -XX:-UseTLAB, and -XX:MarkSweepDeadRatio=0. MaxTenuringThreshold=1 makes objects get promoted at their second minor GC. The default maximum is 15, and the JVM adjusts it to the situation. Each area was given about half a slot of extra room, and before the measurement the same code was run once with small objects and the heap was cleaned up with System.gc() (the GCs of this preparation step are not counted). The count of minor GCs includes only the ones that ran to completion. The ones that the JVM did not run because it expected the old generation to lack room, and the ones that it could not finish because promotion failed, also appear in the log as Pause Young, but they are left out of the count. The 41 combinations that have a leak but lasted 40 ticks were run up to 400 ticks, and all of them ended with an OutOfMemoryError. Pause times are not shown on screen. With few, large objects as in this program, the averages of Pause Young and Pause Full were similar (14.2ms and 15.0ms on this computer), and when a program that creates many 10KB objects was run with the Serial GC (64MB heap), the average was 1.3ms for Pause Young and 7.0ms for Pause Full. These times differ on every run. Run with no options on this computer, JDK 21 selects G1. G1 and ZGC work differently, for example by dividing the heap into smaller parts and working concurrently with the application, so the counts and the order in this lab hold only for the Serial GC. The principle is the same: the area for new objects and the area for old objects are handled separately, and objects that are still referenced cannot be reclaimed.</p>
 <p>Previous lab: <a href="../../lab/stack/">Stack and heap</a> · Next lab: <a href="../../lab/jit/">JIT warmup</a></p>
   </div>
 
@@ -237,6 +236,6 @@ record Event(long id, long tick) {}</pre>
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=fa981c69c2"></script>
+<script src="../../app.js?v=4c16fc266a"></script>
 </body>
 </html>

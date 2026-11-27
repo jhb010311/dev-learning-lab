@@ -1,1 +1,1 @@
-Lab.verify({ paging: ['part', 'The content of the results was checked with SQLite, and the number of rows read follows the documentation'] });
+Lab.verify({ paging: ['run', 'All 60 combinations run on MySQL 8.4 and compared (rows read are Handler_read counters)'] });
