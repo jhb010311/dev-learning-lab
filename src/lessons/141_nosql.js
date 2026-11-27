@@ -32,6 +32,14 @@ Lab.register({
       newfield: rel ? "INSERT INTO orders (id, member, gift) VALUES (" + x + ", 'han', TRUE);" : 'INSERT INTO order_doc VALUES (' + x + ', \'{"member": "han", "gift": true,\n  "items": [{"product_id": 2, "name": "마우스", "qty": 1}]}\');',
       typo: rel ? 'INSERT INTO order_item (order_id, product_id, quantity) VALUES (' + x + ', 1, 3);\n\nSELECT SUM(qty) FROM order_item;' : 'INSERT INTO order_doc VALUES (' + x + ', \'{"member": "han",\n  "items": [{"product_id": 1, "name": "키보드", "quantity": 3}]}\');\n\n-- 모든 문서의 items 배열을 펼쳐 qty를 더한다\nSELECT SUM(j.qty)\nFROM order_doc, JSON_TABLE(doc, \'$.items[*]\' COLUMNS (qty INT PATH \'$.qty\')) j;',
     }[c.op];
+    // 같은 일을 하는 MongoDB(mongosh) 명령. 문서 모델일 때만 코드 아래쪽에 주석으로 붙인다
+    var mongo = {
+      read: '-- db.order_doc.find({ _id: 1 })',
+      rename: '-- db.order_doc.updateMany(\n--   { "items.name": "키보드" },\n--   { $set: { "items.$[it].name": "기계식 키보드" } },\n--   { arrayFilters: [{ "it.name": "키보드" }] })',
+      newfield: '-- db.order_doc.insertOne({ _id: ' + x + ', member: "han", gift: true,\n--   items: [{ product_id: 2, name: "마우스", qty: 1 }] })',
+      typo: '-- db.order_doc.insertOne({ _id: ' + x + ', member: "han",\n--   items: [{ product_id: 1, name: "키보드", quantity: 3 }] })\n-- db.order_doc.aggregate([{ $unwind: "$items" },\n--   { $group: { _id: null, total: { $sum: "$items.qty" } } }])',
+    }[c.op];
+    if (!rel) body += '\n\n-- 같은 일을 문서 DB인 MongoDB에서 하는 명령 (mongosh. 컬렉션 order_doc에 문서 하나가 주문 하나)\n' + mongo;
     return head + body;
   },
   label: function (c) { return (c.model === 'rel' ? '관계형' : '문서') + ' · ' + { read: '주문 하나 읽기', rename: '상품 이름 바꾸기', newfield: '새 항목 넣기', typo: '필드 이름 오타' }[c.op] + (c.op === 'read' ? '' : ' · 주문 ' + c.n + '건'); },
@@ -109,7 +117,7 @@ Lab.register({
     }
     P.box('res', 16, 228, 648, 38, { cls: s.k === 'bad' ? 'bad' : s.k === 'good' ? 'good' : 'plain', title: '읽거나 고친 범위', right: s.res });
     P.box('chk', 16, 272, 648, 38, { cls: 'plain', title: '실행 뒤 확인한 것', right: s.chk });
-    P.note(rel ? '읽을 때는 화살표를 따라 테이블을 조인합니다.' : '이 화면의 문서는 MySQL의 JSON 컬럼으로 재현한 것입니다.');
+    P.note(rel ? '읽을 때는 화살표를 따라 테이블을 조인합니다.' : '이 화면의 문서는 MySQL의 JSON 컬럼으로 재현한 것입니다. 같은 일을 문서 DB인 MongoDB에서도 실행해 결과 표의 값이 같은 것을 확인했습니다.');
   },
-  assume: '문서 모델은 MySQL의 JSON 컬럼으로 재현했습니다. 스무 가지 조합(저장 방식 둘, 하는 일 넷, 주문 수 2건, 3건, 5건)을 검증 환경의 MySQL 8.4.11에서 화면과 같은 문장으로 실행해, 오류 코드, EXPLAIN에 나오는 테이블 수와 결과 행 수, UPDATE가 고친 행(문서) 수, gift가 있는 문서 수, 수량 합계가 화면과 일치하는 것을 확인했습니다. 설명에 쓴 다음 사실도 실행으로 확인했습니다. 조인 없이 읽으면 테이블마다 한 번씩 쿼리 세 번이 필요합니다. ALTER TABLE로 컬럼을 추가한 뒤에는 같은 INSERT가 들어가고 기존 행에도 그 칸이 생깁니다. 문서 하나만 고치면 같은 상품의 이름이 두 가지로 남습니다. JSON_SCHEMA_VALID 제약을 건 뒤에는 필드 이름을 틀린 문서가 오류 3819로 거절됩니다. 전용 문서 DB(MongoDB 등)는 검증 환경에 없어 실행하지 못했습니다. 그래서 여기서 보인 것은 "주문을 문서 하나로 담았을 때의 읽기와 쓰기의 모양"이며, 문서 DB 제품의 동작 그대로는 아닙니다. 쿼리 문법, 배열 안의 값을 고치는 방법, 스키마 검사 기능, 여러 문서에 걸친 트랜잭션과 조인 지원은 제품과 버전에 따라 다릅니다. 어느 방식이 더 빠른지는 데이터의 양과 인덱스, 제품에 따라 달라지므로 다루지 않았고, 화면의 결과는 속도가 아니라 읽거나 고치는 곳의 수입니다. 키-값 저장소, 와이드 컬럼 저장소, 그래프 DB 같은 다른 종류의 NoSQL은 다루지 않았습니다.',
+  assume: '문서 모델은 화면에서는 MySQL의 JSON 컬럼으로 재현했고, 같은 일을 전용 문서 DB인 MongoDB에서도 실행했습니다. 스무 가지 조합(저장 방식 둘, 하는 일 넷, 주문 수 2건, 3건, 5건)을 검증 환경의 MySQL 8.4.11에서 화면과 같은 문장으로 실행해, 오류 코드, EXPLAIN에 나오는 테이블 수와 결과 행 수, UPDATE가 고친 행(문서) 수, gift가 있는 문서 수, 수량 합계가 화면과 일치하는 것을 확인했습니다. 문서 모델의 열 가지 조합은 MongoDB 8.0.38(Docker Hub의 공식 이미지 mongo:8.0, mongosh 2.14.3)에서 코드 아래쪽에 주석으로 적은 명령(find, arrayFilters를 준 updateMany, insertOne, $unwind와 $group)으로 다시 실행했고, 결과 표의 세 열이 모두 화면과 같았습니다. 주문 하나를 _id로 읽을 때 실행 계획에는 조인 단계가 없었고 문서 1개만 읽었으며, updateMany가 고친 문서 수(modifiedCount)는 주문 수와 같았고, 필드 이름을 틀린 문서는 오류 없이 들어가 $sum이 그 문서를 건너뛰었습니다. 설명에 쓴 다음 사실도 실행으로 확인했습니다. 조인 없이 읽으면 테이블마다 한 번씩 쿼리 세 번이 필요합니다. ALTER TABLE로 컬럼을 추가한 뒤에는 같은 INSERT가 들어가고 기존 행에도 그 칸이 생깁니다. 문서 하나만 고치면 같은 상품의 이름이 두 가지로 남습니다(MySQL과 MongoDB 모두). JSON_SCHEMA_VALID 제약을 건 뒤에는 필드 이름을 틀린 문서가 오류 3819로 거절됩니다. MongoDB에서는 컬렉션에 $jsonSchema 검사 규칙을 건 뒤에 같은 문서가 오류 121(Document failed validation)로 거절됐습니다. 두 제품이 다른 점도 보았습니다. gift가 없는 문서에서 gift를 읽으면 MySQL의 JSON 컬럼은 NULL을 주고, MongoDB의 문서에는 그 필드가 아예 없습니다(mongosh에서 읽으면 undefined). MongoDB에도 다른 컬렉션을 붙여 읽는 $lookup 단계가 있어, 상품 이름을 복사하지 않고 product_id만 둔 문서를 상품 컬렉션과 붙여 읽을 수 있었습니다. 실행한 문서 DB는 MongoDB 하나이며, 쿼리 문법, 배열 안의 값을 고치는 방법, 스키마 검사 기능, 여러 문서에 걸친 트랜잭션과 조인 지원은 제품과 버전에 따라 다릅니다. 어느 방식이 더 빠른지는 데이터의 양과 인덱스, 제품에 따라 달라지므로 다루지 않았고, 화면의 결과는 속도가 아니라 읽거나 고치는 곳의 수입니다. 키-값 저장소, 와이드 컬럼 저장소, 그래프 DB 같은 다른 종류의 NoSQL은 다루지 않았습니다.',
 });

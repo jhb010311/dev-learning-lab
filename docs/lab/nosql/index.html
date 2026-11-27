@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=aebe6f336a">
+<link rel="stylesheet" href="../../app.css?v=c9011d4362">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 관계형 DB는 데이터를 테이블마다 나눠 두므로 주문 하나를 보이려면 여러 테이블을 조인해야 하고, 새 항목을 하나 넣으려 해도 먼저 테이블 구조를 바꿔야 한다. 문서 데이터베이스 같은 NoSQL은 한 번에 함께 읽는 데이터를 문서 하나로 묶어 저장하고 문서마다 모양이 달라도 받아 주어, 읽기를 단순하게 하고 구조 변경 없이 항목을 늘리게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — 상품마다 속성이 다른 상품 목록, 로그와 이벤트 기록, 사용자별 설정처럼 한 덩어리로 읽고 쓰며 모양이 자주 바뀌는 데이터에 MongoDB 같은 문서 DB를 쓴다. 상품 이름처럼 여러 곳이 같은 값을 함께 쓰고 자주 바뀌는 데이터나, 여러 테이블을 한 번에 고쳐야 하는 결제·재고 데이터는 주로 관계형 DB에 둔다.</p>
 <p>같은 데이터(주문과 주문 항목)를 두 가지 방식으로 저장해 봅니다. 관계형은 상품, 주문, 주문 항목을 테이블 셋에 나눠 두고 읽을 때 조인합니다. 문서 모델은 MongoDB 같은 문서 DB가 쓰는 방식으로, 주문 하나를 문서 하나로 보고 그 안에 항목 배열과 상품 이름까지 함께 담습니다.</p>
-<p>일부만 실행으로 확인 · MySQL 8.4.11의 JSON 컬럼으로 문서 모델을 재현해 스무 가지 조합을 실행으로 대조. 전용 문서 DB는 실행하지 못함</p>
+<p>실행으로 대조 · 관계형은 MySQL 8.4.11, 문서 모델은 MySQL 8.4.11의 JSON 컬럼과 MongoDB 8.0.38 양쪽에서 스무 가지 조합을 모두 실행해 대조</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>NoSQL</dt>
@@ -81,9 +81,15 @@ CREATE TABLE order_doc (id INT PRIMARY KEY, doc JSON NOT NULL);
 -- 문서마다 items 배열에서 '키보드'가 있는 자리를 찾아 그 자리의 name을 바꾼다
 UPDATE order_doc
 SET doc = JSON_SET(doc, JSON_UNQUOTE(JSON_SEARCH(doc, 'one', '키보드', NULL, '$.items[*].name')), '기계식 키보드')
-WHERE JSON_SEARCH(doc, 'one', '키보드', NULL, '$.items[*].name') IS NOT NULL;</pre>
+WHERE JSON_SEARCH(doc, 'one', '키보드', NULL, '$.items[*].name') IS NOT NULL;
+
+-- 같은 일을 문서 DB인 MongoDB에서 하는 명령 (mongosh. 컬렉션 order_doc에 문서 하나가 주문 하나)
+-- db.order_doc.updateMany(
+--   { &quot;items.name&quot;: &quot;키보드&quot; },
+--   { $set: { &quot;items.$[it].name&quot;: &quot;기계식 키보드&quot; } },
+--   { arrayFilters: [{ &quot;it.name&quot;: &quot;키보드&quot; }] })</pre>
 <h2>이 모형의 전제</h2>
-<p>문서 모델은 MySQL의 JSON 컬럼으로 재현했습니다. 스무 가지 조합(저장 방식 둘, 하는 일 넷, 주문 수 2건, 3건, 5건)을 검증 환경의 MySQL 8.4.11에서 화면과 같은 문장으로 실행해, 오류 코드, EXPLAIN에 나오는 테이블 수와 결과 행 수, UPDATE가 고친 행(문서) 수, gift가 있는 문서 수, 수량 합계가 화면과 일치하는 것을 확인했습니다. 설명에 쓴 다음 사실도 실행으로 확인했습니다. 조인 없이 읽으면 테이블마다 한 번씩 쿼리 세 번이 필요합니다. ALTER TABLE로 컬럼을 추가한 뒤에는 같은 INSERT가 들어가고 기존 행에도 그 칸이 생깁니다. 문서 하나만 고치면 같은 상품의 이름이 두 가지로 남습니다. JSON_SCHEMA_VALID 제약을 건 뒤에는 필드 이름을 틀린 문서가 오류 3819로 거절됩니다. 전용 문서 DB(MongoDB 등)는 검증 환경에 없어 실행하지 못했습니다. 그래서 여기서 보인 것은 &quot;주문을 문서 하나로 담았을 때의 읽기와 쓰기의 모양&quot;이며, 문서 DB 제품의 동작 그대로는 아닙니다. 쿼리 문법, 배열 안의 값을 고치는 방법, 스키마 검사 기능, 여러 문서에 걸친 트랜잭션과 조인 지원은 제품과 버전에 따라 다릅니다. 어느 방식이 더 빠른지는 데이터의 양과 인덱스, 제품에 따라 달라지므로 다루지 않았고, 화면의 결과는 속도가 아니라 읽거나 고치는 곳의 수입니다. 키-값 저장소, 와이드 컬럼 저장소, 그래프 DB 같은 다른 종류의 NoSQL은 다루지 않았습니다.</p>
+<p>문서 모델은 화면에서는 MySQL의 JSON 컬럼으로 재현했고, 같은 일을 전용 문서 DB인 MongoDB에서도 실행했습니다. 스무 가지 조합(저장 방식 둘, 하는 일 넷, 주문 수 2건, 3건, 5건)을 검증 환경의 MySQL 8.4.11에서 화면과 같은 문장으로 실행해, 오류 코드, EXPLAIN에 나오는 테이블 수와 결과 행 수, UPDATE가 고친 행(문서) 수, gift가 있는 문서 수, 수량 합계가 화면과 일치하는 것을 확인했습니다. 문서 모델의 열 가지 조합은 MongoDB 8.0.38(Docker Hub의 공식 이미지 mongo:8.0, mongosh 2.14.3)에서 코드 아래쪽에 주석으로 적은 명령(find, arrayFilters를 준 updateMany, insertOne, $unwind와 $group)으로 다시 실행했고, 결과 표의 세 열이 모두 화면과 같았습니다. 주문 하나를 _id로 읽을 때 실행 계획에는 조인 단계가 없었고 문서 1개만 읽었으며, updateMany가 고친 문서 수(modifiedCount)는 주문 수와 같았고, 필드 이름을 틀린 문서는 오류 없이 들어가 $sum이 그 문서를 건너뛰었습니다. 설명에 쓴 다음 사실도 실행으로 확인했습니다. 조인 없이 읽으면 테이블마다 한 번씩 쿼리 세 번이 필요합니다. ALTER TABLE로 컬럼을 추가한 뒤에는 같은 INSERT가 들어가고 기존 행에도 그 칸이 생깁니다. 문서 하나만 고치면 같은 상품의 이름이 두 가지로 남습니다(MySQL과 MongoDB 모두). JSON_SCHEMA_VALID 제약을 건 뒤에는 필드 이름을 틀린 문서가 오류 3819로 거절됩니다. MongoDB에서는 컬렉션에 $jsonSchema 검사 규칙을 건 뒤에 같은 문서가 오류 121(Document failed validation)로 거절됐습니다. 두 제품이 다른 점도 보았습니다. gift가 없는 문서에서 gift를 읽으면 MySQL의 JSON 컬럼은 NULL을 주고, MongoDB의 문서에는 그 필드가 아예 없습니다(mongosh에서 읽으면 undefined). MongoDB에도 다른 컬렉션을 붙여 읽는 $lookup 단계가 있어, 상품 이름을 복사하지 않고 product_id만 둔 문서를 상품 컬렉션과 붙여 읽을 수 있었습니다. 실행한 문서 DB는 MongoDB 하나이며, 쿼리 문법, 배열 안의 값을 고치는 방법, 스키마 검사 기능, 여러 문서에 걸친 트랜잭션과 조인 지원은 제품과 버전에 따라 다릅니다. 어느 방식이 더 빠른지는 데이터의 양과 인덱스, 제품에 따라 달라지므로 다루지 않았고, 화면의 결과는 속도가 아니라 읽거나 고치는 곳의 수입니다. 키-값 저장소, 와이드 컬럼 저장소, 그래프 DB 같은 다른 종류의 NoSQL은 다루지 않았습니다.</p>
 <p>앞 실습: <a href="../../lab/redis/">Redis의 한 줄 처리</a></p>
   </div>
 
@@ -176,6 +182,6 @@ WHERE JSON_SEARCH(doc, 'one', '키보드', NULL, '$.items[*].name') IS NOT NULL;
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=aebe6f336a"></script>
+<script src="../../app.js?v=c9011d4362"></script>
 </body>
 </html>

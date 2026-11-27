@@ -1,1 +1,1 @@
-Lab.verify({ nosql: ['part', 'MySQL 8.4.11의 JSON 컬럼으로 문서 모델을 재현해 스무 가지 조합을 실행으로 대조. 전용 문서 DB는 실행하지 못함'] });
+Lab.verify({ nosql: ['run', '관계형은 MySQL 8.4.11, 문서 모델은 MySQL 8.4.11의 JSON 컬럼과 MongoDB 8.0.38 양쪽에서 스무 가지 조합을 모두 실행해 대조'] });

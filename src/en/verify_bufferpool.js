@@ -1,1 +1,1 @@
-Lab.verify({ bufferpool: ['part', 'On MySQL 8.4.11, disk reads and writes were checked by execution for the six combinations in which nothing is evicted. The number of slots and the order of eviction are a conceptual model'] });
+Lab.verify({ bufferpool: ['run', 'All fourteen combinations were run on MySQL 8.4.11 in a dedicated container (128MB buffer pool). One page on the screen was scaled up to a group of real pages and innodb_old_blocks_time was set to 0; the six combinations with no eviction were also run with the SQL on the screen as it is'] });

@@ -1,1 +1,1 @@
-Lab.verify({ replica: ['model', 'A model that shows the principle'] });
+Lab.verify({ replica: ['run', 'The 18 replication-lag cases were run with asynchronous replication between two MySQL 8.4.11 servers and the service code on Spring Boot 4.1.1, and the 2 network-partition cases with MySQL and Redis 8.10.2 replicas. The replication time was created with a row lock on the replica'] });

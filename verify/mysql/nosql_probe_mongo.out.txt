@@ -1,0 +1,15 @@
+# mongodb 8.0.38 (mongo:8.0 이미지, mongosh 2.14.3) | 컬렉션 order_doc, 문서 하나가 주문 하나 | 실행한 명령은 화면의 코드에서 가져옴
+doc|read|3 => 0|1|1|2|실행 계획 단계=EXPRESS_IXSCAN,nReturned=1,totalDocsExamined=1,member=kim,첫 항목 이름=키보드
+doc|rename|2 => 0|2|2|0|matchedCount=2
+doc|rename|3 => 0|3|3|0|matchedCount=3
+doc|rename|5 => 0|5|5|0|matchedCount=5
+doc|newfield|2 => 0|3|1|-|gift가 없는 문서에서 읽은 값=undefined,그 문서에 gift 필드가 있는가=false
+doc|newfield|3 => 0|4|1|-|gift가 없는 문서에서 읽은 값=undefined,그 문서에 gift 필드가 있는가=false
+doc|newfield|5 => 0|6|1|-|gift가 없는 문서에서 읽은 값=undefined,그 문서에 gift 필드가 있는가=false
+doc|typo|2 => 0|3|6|9|
+doc|typo|3 => 0|4|9|12|
+doc|typo|5 => 0|6|15|18|
+# 실행한 명령의 예(주문 3건): db.order_doc.find({ _id: 1 }) || db.order_doc.updateMany( { "items.name": "키보드" }, { $set: { "items.$[it].name": "기계식 키보드" } }, { arrayFilters: [{ "it.name": "키보드" }] }) || db.order_doc.insertOne({ _id: 4, member: "han", gift: true, items: [{ product_id: 2, name: "마우스", qty: 1 }] }) || db.order_doc.insertOne({ _id: 4, member: "han", items: [{ product_id: 1, name: "키보드", quantity: 3 }] }) ; db.order_doc.aggregate([{ $unwind: "$items" }, { $group: { _id: null, total: { $sum: "$items.qty" } } }])
+extra partial => 문서 1개만 고친 뒤 상품 1의 이름 종류=기계식 키보드,키보드
+extra schemacheck => 121:Document failed validation | 올바른 문서는 0
+extra lookup => 이름을 복사하지 않은 문서를 $lookup으로 읽음: 문서 1개, 붙은 상품 마우스,키보드

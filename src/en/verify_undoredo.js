@@ -1,1 +1,1 @@
-Lab.verify({ undoredo: ['doc', 'Checked against the MySQL documentation'] });
+Lab.verify({ undoredo: ['run', 'All four cases were run on MySQL 8.4.11 in a dedicated container. The failure was created by forcibly terminating mysqld (SIGKILL), and the value in the data file and the recovery log were checked directly'] });

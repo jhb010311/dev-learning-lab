@@ -11,7 +11,7 @@ import java.util.List;
 
 // "NoSQL과 문서 모델" 실습의 조합(저장 방식 2 x 하는 일 4 x 주문 수)을 실제 MySQL 8.4에서 실행한다.
 // 관계형은 테이블 셋(product, orders, order_item)으로, 문서 모델은 JSON 컬럼 하나짜리 테이블(order_doc)로 재현한다.
-// 전용 문서 DB(MongoDB 등)는 이 PC에 없어 실행하지 않았다.
+// 문서 모델 쪽 조합은 전용 문서 DB인 MongoDB에서도 따로 실행한다(nosql_probe_mongo.js).
 // 출력 한 줄: 저장 방식|하는 일|주문 수 => 오류 코드(없으면 0)|값 1|값 2|값 3|부가 정보   (값의 뜻은 하는 일마다 다르다. 아래 주석)
 public class NoSqlProbe {
     static final String BASE = "jdbc:mysql://127.0.0.1:3307/", OPT = "?allowPublicKeyRetrieval=true&useSSL=false&characterEncoding=UTF-8";
@@ -84,7 +84,7 @@ public class NoSqlProbe {
         List<String> out = new ArrayList<>();
         try (Connection r = open("")) { exec(r, "create database if not exists lab_nosql"); }
         try (Connection c = open("lab_nosql")) {
-            out.add("# mysql " + one(c, "select version()") + " | 문서 모델은 JSON 컬럼으로 재현. 전용 문서 DB는 실행하지 않음");
+            out.add("# mysql " + one(c, "select version()") + " | 관계형은 테이블 셋, 문서 모델은 JSON 컬럼(화면의 코드). MongoDB 실행은 nosql_probe_mongo.out.txt");
             for (String model : new String[] { "rel", "doc" }) {
                 out.add(run(c, model, "read", 3));
                 for (String op : new String[] { "rename", "newfield", "typo" }) for (int n : new int[] { 2, 3, 5 }) out.add(run(c, model, op, n));
