@@ -1,1 +1,1 @@
-Lab.verify({ journey: ['part', 'The order of the steps and connection reuse were checked with curl; the part behind the proxy was not verified'] });
+Lab.verify({ journey: ['run', 'Ran the steps and round trips of all 16 combinations with nginx 1.27, Spring Boot 4.1.1, MySQL, dnsmasq, and curl, and checked (curl plays the browser, and nginx proxy_cache stands in for the CDN)'] });

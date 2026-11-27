@@ -1,1 +1,1 @@
-Lab.verify({ cookie: ['part', 'Checked with a browser and a test server (deletion when the browser is closed was not verified)'] });
+Lab.verify({ cookie: ['run', 'Ran every combination with Chrome 158 (without a window) and a test server, and checked, including the combinations that shut the browser down and start it again with the same profile (default startup setting)'] });

@@ -1,1 +1,1 @@
-Lab.verify({ httpmsg: ['part', 'The message structure was checked against real raw text, and the status codes are based on the standard'] });
+Lab.verify({ httpmsg: ['run', 'Sent the request text of all nine situations through a socket to a Spring Boot 4.1.1 server (Tomcat 11, Spring Security 7.1.1) that has the code on the screen, and checked against the raw responses'] });

@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=4c16fc266a">
+<link rel="stylesheet" href="../../app.css?v=4a01007820">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — If a single origin server sends files directly to every user, users who are far away wait for the distance the data travels, and when users crowd in, that server and its network line carry the load alone. A CDN has servers in several regions share the sending of the same file, so it reduces both the delay caused by distance and the requests piling up at the origin.</p>
 <p><b>Where it's used today</b> — It is mainly used to deliver files that every user receives in the same form, such as images, videos, and CSS and JS files. For these files, you add a hash or a version to the file name so that the address changes whenever the content changes, and you set a long freshness lifetime. Screens that differ for each logged-in user, and API responses that change often, are usually not copied, and the origin answers them directly.</p>
 <p>A CDN keeps copies of the files held by the origin server on servers close to the users (edge servers) and has the edge servers answer on its behalf. The first request finds no copy at the edge, so it goes all the way to the origin (MISS), but after that the edge answers right away (HIT). In exchange, the edge does not ask the origin again during the freshness lifetime of a copy, so if you change the file at the origin in the meantime, users still receive the old copy.</p>
-<p>Partly checked against real execution · Ran 16 combinations with an origin server and a self-built caching server (acting as the edge) started on 127.0.0.1, and checked. Not checked against a real CDN service</p>
+<p>Checked against real execution · Ran all 16 combinations in real time (80 seconds) with the proxy_cache of nginx 1.27.5 in the place of the edge, and checked. Checked with nginx, not a commercial CDN</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>CDN</dt>
@@ -70,40 +70,34 @@
 </ol>
 <h3>Result of this run</h3>
 <ul>
-<li>When the edge answers right away, only a short distance is traveled, so it is fast (20ms in the example), and going to the origin adds the long distance (220ms in the example). The number of requests the origin receives also goes down. These times are examples to show the difference.</li>
+<li>A request that the edge answers right away (HIT) travels only as far as the edge, which is close to the user. Only a request that is a MISS or EXPIRED makes the edge go all the way to the distant origin. The distance a request travels gets that much shorter, and the origin also receives fewer requests.</li>
 <li>The edge does not ask the origin again during the freshness lifetime. So even if you change the file at the origin, copies that still have freshness lifetime left continue to go out. The longer the freshness lifetime, the faster the responses, but the more slowly the changed content spreads.</li>
 </ul>
 <h2>Code</h2>
 <pre># Response header that the origin adds when it serves app.css
 Cache-Control: public, s-maxage=300     # a shared cache (the edge) may use the copy as it is for 300 seconds
 
-// Edge: a server that keeps copies and answers on their behalf (a shortened version in Node.js, not Java.
-//       fetchFromOrigin and age are helper functions made up for this example)
-const store = new Map();                              // address (path + query string) → stored copy
-http.createServer(async (req, res) =&gt; {
-    if (req.method === 'PURGE') {                     // invalidation: deletes the copy of that address
-        store.delete(req.url);
-        return res.end('purged');
+# Edge: a server that keeps copies and answers on behalf of the origin. Written here as an nginx configuration file (edge is a name made up for this example)
+proxy_cache_path /var/cache/nginx/edge keys_zone=edge:1m;   # the folder for the copies and the name of that store
+server {
+    listen 80;
+    location / {
+        proxy_pass http://origin.shop.example;         # if there is no usable copy, fetch the file from the origin
+        proxy_cache edge;                              # keep the fetched response as a copy, and answer with the copy within the freshness lifetime
+        proxy_cache_key $request_uri;                  # what a copy is looked up by: the address (path + query string)
+        add_header X-Cache $upstream_cache_status;     # write the decision of the edge (MISS, HIT, EXPIRED) in a response header
     }
-    const copy = store.get(req.url);
-    if (copy &amp;&amp; age(copy) &lt; copy.ttl) {               // there is a copy and it is within the freshness lifetime
-        res.setHeader('X-Cache', 'HIT');
-        return res.end(copy.body);                    // answers right away without asking the origin
-    }
-    const fresh = await fetchFromOrigin(req.url);     // if there is none or the freshness lifetime has passed, go to the origin
-    store.set(req.url, fresh);
-    res.setHeader('X-Cache', copy ? 'EXPIRED' : 'MISS');
-    res.end(fresh.body);
-});
+}
+# The freshness lifetime is not written here. nginx reads Cache-Control (s-maxage) from the origin and decides it
 
-// Order of requests
-//  0s  curl https://cdn.shop.example/app.css?v=1
-// 10s  curl https://cdn.shop.example/app.css?v=1
-// 30s  deploy the new content of app.css to the origin
-// 40s  curl https://cdn.shop.example/app.css?v=1
-// 80s  curl https://cdn.shop.example/app.css?v=1</pre>
+# Order of requests
+#  0s  curl http://cdn.shop.example/app.css?v=1
+# 10s  curl http://cdn.shop.example/app.css?v=1
+# 30s  deploy the new content of app.css to the origin
+# 40s  curl http://cdn.shop.example/app.css?v=1
+# 80s  curl http://cdn.shop.example/app.css?v=1</pre>
 <h2>Assumptions of this model</h2>
-<p>All 16 combinations (if the file is not changed, &quot;What is done after the change&quot; is not used) were run using an origin server and a small caching proxy acting as the edge, both started on 127.0.0.1, and it was confirmed that for each of the four requests whether it was a MISS, HIT, or EXPIRED, the content received, and the number of requests that reached the origin all matched the model. The edge is a test one built with Node.js 24; deciding whether a response may be stored and whether its freshness lifetime remains was left to http-cache-semantics 4.2 (shared cache mode), an implementation of the HTTP caching rules. To avoid waiting 80 seconds, the clock of the edge was run fast (1 second of the model as 30ms in real time), and the part of the user was played alternately by fetch of Node and curl 8.21. This was not checked on a real CDN service. The times taken (20ms, 220ms) and &quot;close&quot; and &quot;far&quot; are not measurements but examples to show the difference. That s-maxage sets the freshness lifetime of a shared cache and that a copy past its freshness lifetime is not used as it is follows sections 4.2 and 5.2.2.10 of RFC 9111, and that a copy is looked up by the request method and the address follows section 2. The names HIT, MISS, and EXPIRED and the X-Cache header are not standards but conventions used by many CDNs and proxies, and the spelling differs by product. Invalidation (purge) is also a product-specific feature that is not in the standards, and here it follows the common approach of deleting the copy of one address with a PURGE method (Varnish, Fastly, and others). CloudFront and similar services do not accept PURGE requests and instead request invalidation through the console or the API (for example, aws cloudfront create-invalidation). When the freshness lifetime has passed, the edge in this model fetches the whole file again, but real CDNs usually first ask with a conditional request only whether the file &quot;has changed&quot; (see the HTTP caching and ETag lab). Not covered: that there are several edges in several regions, each keeping its own copies; the copies that browsers keep separately; and a feature that fills in copies in advance.</p>
+<p>All 16 combinations (if the file is not changed, &quot;What is done after the change&quot; is not used) were run with the proxy_cache of nginx 1.27.5 in the place of the edge, and it was confirmed that for each of the four requests whether it was a MISS, HIT, or EXPIRED (the value of $upstream_cache_status in nginx), the content received, whether the request went as far as the origin, and the number of requests that reached the origin all matched the model. This was checked with the proxy_cache of nginx, not with a commercial CDN service. nginx ran in a Docker container with the configuration shown on the screen (proxy_cache, proxy_cache_key $request_uri, the X-Cache header), the origin was a test server built with Node.js 24, and the part of the user was played alternately by fetch of Node and curl 8.21. The clock was not run fast, and the requests were really sent at 0, 10, 40, and 80 seconds. Whether to store a copy and its freshness lifetime were decided by nginx from the Cache-Control: public, s-maxage value of the origin. Open source nginx has no feature that accepts an invalidation request (the proxy_cache_purge directive is in the commercial version), so invalidation was done by deleting the cache file of that address at the edge. The edge and the origin were on one computer, so &quot;close&quot; and &quot;far&quot; and the resulting difference in speed were not measured by running; only whether a request went as far as the origin was checked. That s-maxage sets the freshness lifetime of a shared cache and that a copy past its freshness lifetime is not used as it is are in sections 4.2 and 5.2.2.10 of RFC 9111, and that a copy is looked up by the request method and the address is in section 2. The names HIT, MISS, and EXPIRED and the X-Cache header are not standards but conventions used by many CDNs and proxies, and the spelling differs by product. Invalidation (purge) is also a product-specific feature that is not in the standards. Varnish, Fastly, and others delete the copy of one address with a request that uses the PURGE method, and CloudFront and similar services take an invalidation request through the console or the API (for example, aws cloudfront create-invalidation). When the freshness lifetime has passed, the edge in this lab fetches the whole file again (the default behavior of nginx), but real CDNs usually first ask with a conditional request only whether the file &quot;has changed&quot; (see the HTTP caching and ETag lab). Not covered: that there are several edges in several regions, each keeping its own copies; the copies that browsers keep separately; and a feature that fills in copies in advance.</p>
 <p>Previous lab: <a href="../../lab/revproxy/">Proxies and reverse proxies</a></p>
   </div>
 
@@ -196,6 +190,6 @@ http.createServer(async (req, res) =&gt; {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=4c16fc266a"></script>
+<script src="../../app.js?v=4a01007820"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=4c16fc266a">
+<link rel="stylesheet" href="../../app.css?v=4a01007820">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — To open one address, you need to turn the name into an IP address, make a connection, encrypt so that no one can snoop, send the request to the right server, and actually produce the result. A web request is processed in a structure where DNS, TCP, TLS, a reverse proxy, and an application server each take one of these jobs, so that moving servers, changing certificates, or adding servers does not require changing the other stages.</p>
 <p><b>Where it's used today</b> — It is used to break down at which stage time is spent when a page is slow. The Network tab of the browser's developer tools and curl's timing measurements show separately the DNS lookup, the connection, TLS, and the time to the first byte. When placing servers, this separation of stages is followed too, as in leaving static files to nginx or a CDN and requests whose result must be computed to the application server.</p>
 <p>While a browser opens a single URL, a DNS lookup, a TCP connection, a TLS handshake, an HTTP request, a reverse proxy, an application server, and a database take part one after another. Some steps can be skipped thanks to a cache or connection reuse.</p>
-<p>Partly checked against real execution · The order of the steps and connection reuse were checked with curl; the part behind the proxy was not verified</p>
+<p>Checked against real execution · Ran the steps and round trips of all 16 combinations with nginx 1.27, Spring Boot 4.1.1, MySQL, dnsmasq, and curl, and checked (curl plays the browser, and nginx proxy_cache stands in for the CDN)</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>DNS</dt>
@@ -66,21 +66,21 @@
 <h2>Running with the default settings</h2>
 <ol>
 <li>The browser splits the URL https://shop.example/orders into the scheme (https), the host (shop.example), and the path. Because the scheme is https, the browser will connect to port 443.</li>
-<li>The browser does not know the IP address of shop.example. It asks a DNS server and gets the IP address back. The result is kept in the cache for a set time (the TTL).</li>
+<li>The browser does not know the IP address of shop.example. It asks a DNS server and gets the IP address back. This takes one round trip to the DNS server. The result is kept in the cache for a set time (the TTL).</li>
 <li>The browser opens a TCP connection to port 443 of that IP address (the three-way handshake). This takes one round trip to the server.</li>
-<li>In the TLS handshake, the browser verifies the certificate of the server and the two sides agree on the encryption keys. This takes one more round trip.</li>
+<li>In the TLS handshake, the browser verifies the certificate of the server and the two sides agree on the encryption keys. This takes one more round trip (with TLS 1.3).</li>
 <li>The browser sends the HTTP request over the encrypted connection. The request line and the headers (Host, Cookie, User-Agent, and so on) go to the server. This takes the time of one way to the server (half a round trip).</li>
 <li>nginx is the first to receive the request. It decrypts the TLS traffic, looks at the path, and decides where the request will be handled.</li>
 <li>nginx passes the request to Tomcat behind it (port 8080). Tomcat assigns a thread from its thread pool, runs the request through the filters, and hands it to the Spring DispatcherServlet.</li>
 <li>DispatcherServlet finds the controller that handles /orders and runs it. The controller calls a service, and the service calls a repository.</li>
-<li>The application borrows a connection from the connection pool, runs the SQL, and receives the result. Of the time spent inside the server, this is the largest part.</li>
+<li>The application borrows a connection from the connection pool, runs the SQL, receives the result, and then returns the connection to the pool.</li>
 <li>The application turns the query result into JSON or HTML and builds the response. The response travels back through Tomcat and nginx.</li>
 <li>The response travels one way, from the server to the browser, and arrives. If it is HTML, the browser parses it, finds the URLs of the CSS, scripts, and images in it, and repeats the same process for each of them.</li>
 </ol>
 <h3>Result of this run</h3>
 <ul>
-<li>On a first request, the DNS lookup, the TCP connection, and the TLS handshake all happen before the actual request. However fast the server is, these round trips do not go away, so keeping a connection open and reusing it (keep-alive, HTTP/2) has a large effect on how fast the site feels.</li>
-<li>In this example, 20ms of the 31ms the server spends goes to the database query. The real share differs from request to request. This is why, when you look into a performance problem, you start by breaking the request down to see which part takes the time.</li>
+<li>On a first request, the DNS lookup, the TCP connection, and the TLS handshake all happen before the actual request, so one request takes 4 round trips. With a reused connection it takes 1. However fast the server is, these round trips do not go away, so keeping a connection open and reusing it (keep-alive, HTTP/2) has a large effect on how fast the site feels.</li>
+<li>Inside the server, the request passes through nginx, Tomcat, Spring, and the database in turn. How much time each part takes differs with the request and the query. This is why, when you look into a performance problem, you start by breaking the request down to see which part takes the time.</li>
 </ul>
 <h2>Code</h2>
 <pre># nginx (reverse proxy)
@@ -99,7 +99,7 @@ server {
     }
 }</pre>
 <h2>Assumptions of this model</h2>
-<p>The times are examples chosen to show relative sizes (a round trip to the server takes 30ms, so one way takes half of that, 15ms; a round trip to a CDN server takes 10ms; a DNS lookup takes 40ms; and a database query takes 20ms). Real values vary widely with the distance, the network, and the query. The setup assumes a common arrangement in which nginx handles TLS in front and passes requests to Spring Boot (embedded Tomcat) behind it. That the steps really happen in this order, and that the first three steps disappear when a connection is reused, was checked by sending two requests in a row to a public site with curl. In the first request, the DNS lookup was done at 27ms, the TCP connection at 60ms, and TLS at 156ms, and the first byte arrived at 194ms. The second request, sent over the same connection, showed 0 for DNS, TCP, and TLS and took 40ms in total. The part behind the reverse proxy was not verified directly.</p>
+<p>The steps of all 16 combinations were run with real software, and it was confirmed that whether each step happened, the number of round trips, and where the response was produced all match the model. The setup put a DNS server (dnsmasq 2.92), nginx 1.27.5 with the configuration on the screen, and Spring Boot 4.1.1 (embedded Tomcat 11.0.24, HikariCP, MySQL 8.4) on one Docker network, and curl 8.22 played the part of the browser. This was not run with a real browser. The round trips were counted by adding a 100ms delay to the packets leaving the curl side (tc netem) and dividing the times that curl measured by 100ms. The round trip of the request and response was counted after subtracting the time the server spent, and the whole run was done twice with the same values both times. A first request took 4 round trips in total, one each for the DNS lookup, the TCP connection, the TLS handshake (TLS 1.3), and the request and response, and a request over a reused connection took 1. The times themselves depend on the distance and the network, so they are not shown on the screen. Whether a query really went to the DNS server was confirmed in the dnsmasq log. The DNS cache is the one in curl (kept for 60 seconds), and it was confirmed that no query goes out when the connection is still open, even after the cache entry has expired. On the server side, the logs of each server confirmed that nginx decrypted the TLS traffic and answered /static/ directly without passing it on, and that the other requests passed through a Tomcat thread on port 8080, the filter, DispatcherServlet, the controller, the service, and the repository in turn and ran the SQL on a connection borrowed from the connection pool. The nginx configuration on the screen is for Spring Boot on the same machine (127.0.0.1:8080), and in the run the requests were passed to port 8080 of another container. The CDN was not a commercial service but the proxy_cache of nginx, and it was also confirmed that DNS returned the address of that server and that it answered with its copy, so no request reached the origin server. That a CDN is close to the user and so has shorter round trips was not measured by running. That the TLS 1.2 handshake takes one more round trip, and that browsers also cut round trips further with TLS session resumption or HTTP/3, were not run in this lab.</p>
 <p>Next lab: <a href="../../lab/layers/">Layers and encapsulation</a></p>
   </div>
 
@@ -192,6 +192,6 @@ server {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=4c16fc266a"></script>
+<script src="../../app.js?v=4a01007820"></script>
 </body>
 </html>

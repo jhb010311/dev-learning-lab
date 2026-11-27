@@ -1,0 +1,22 @@
+# nginx version: nginx/1.27.5 (nginx:1.27-alpine, proxy_cache) · node v24.18.0 · curl 8.21.0 · 시계는 실제 시간(80초)
+60|same|false|none => MISS,old,1|HIT,old,0|HIT,old,0|EXPIRED,old,1|2
+60|same|true|none => MISS,old,1|HIT,old,0|HIT,old,0|EXPIRED,new,1|2
+60|same|true|purge => MISS,old,1|HIT,old,0|MISS,new,1|HIT,new,0|2
+60|same|true|ver => MISS,old,1|HIT,old,0|MISS,new,1|HIT,new,0|2
+60|ref|false|none => MISS,old,1|MISS,old,1|HIT,old,0|EXPIRED,old,1|3
+60|ref|true|none => MISS,old,1|MISS,old,1|HIT,old,0|EXPIRED,new,1|3
+60|ref|true|purge => MISS,old,1|MISS,old,1|MISS,new,1|HIT,new,0|3
+60|ref|true|ver => MISS,old,1|MISS,old,1|MISS,new,1|HIT,new,0|3
+300|same|false|none => MISS,old,1|HIT,old,0|HIT,old,0|HIT,old,0|1
+300|same|true|none => MISS,old,1|HIT,old,0|HIT,old,0|HIT,old,0|1
+300|same|true|purge => MISS,old,1|HIT,old,0|MISS,new,1|HIT,new,0|2
+300|same|true|ver => MISS,old,1|HIT,old,0|MISS,new,1|HIT,new,0|2
+300|ref|false|none => MISS,old,1|MISS,old,1|HIT,old,0|HIT,old,0|2
+300|ref|true|none => MISS,old,1|MISS,old,1|HIT,old,0|HIT,old,0|2
+300|ref|true|purge => MISS,old,1|MISS,old,1|MISS,new,1|HIT,new,0|3
+300|ref|true|ver => MISS,old,1|MISS,old,1|MISS,new,1|HIT,new,0|3
+# 무효화 2: removed '/var/cache/nginx/c2/9b3cf926106d498ac9dc08900a877d68'
+# 무효화 6: removed '/var/cache/nginx/c6/9b3cf926106d498ac9dc08900a877d68'
+# 무효화 10: removed '/var/cache/nginx/c10/9b3cf926106d498ac9dc08900a877d68'
+# 무효화 14: removed '/var/cache/nginx/c14/9b3cf926106d498ac9dc08900a877d68'
+# nginx.conf의 server 블록 하나: listen 8000; location / { proxy_pass http://host.docker.internal:19420; proxy_set_header X-Combo 0; proxy_cache c0; proxy_cache_key $request_uri; add_header X-Cache $upstream_cache_status always; } }

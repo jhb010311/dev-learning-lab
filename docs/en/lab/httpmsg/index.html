@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=4c16fc266a">
+<link rel="stylesheet" href="../../app.css?v=4a01007820">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — For a browser, an app, and a server made by different people to communicate, the shape of asking and answering must be fixed in advance. An HTTP message fixes the format of the first line, the headers, and the body, and the meaning of the methods and status codes, so any program can decide in the same way, without reading the body, whether the request succeeded, whether to go to a different address, or whether to try again a little later.</p>
 <p><b>Where it's used today</b> — The status code and headers of the ResponseEntity returned by a Spring controller become the response message as they are. When you design a REST API, you choose the status code that fits the result, such as 201 for creation, 400 for an input error, and 403 for no permission, and when a problem occurs, you find the cause by reading the messages that were actually exchanged in the browser developer tools Network tab or with curl -v.</p>
 <p>In HTTP/1.1, the HTTP messages that a browser and a server exchange are text with a fixed shape (HTTP/2 and HTTP/3 send the same content split up in a binary format). A request has &quot;what&quot; (the address) and &quot;how&quot; (the method) on its first line, and a response has &quot;how it went&quot; (the status code) on its first line.</p>
-<p>Partly checked against real execution · The message structure was checked against real raw text, and the status codes are based on the standard</p>
+<p>Checked against real execution · Sent the request text of all nine situations through a socket to a Spring Boot 4.1.1 server (Tomcat 11, Spring Security 7.1.1) that has the code on the screen, and checked against the raw responses</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>HTTP as a stateless protocol</dt>
@@ -68,7 +68,7 @@
 <li>This is the first line of the request, the start line. It holds the method GET, the target path /orders/1, and the protocol version, in that order. The method says &quot;what to do&quot;, and the path says &quot;what it is about&quot;.</li>
 <li>The next lines are headers. Each one is written as &quot;name: value&quot; and carries extra information about the request. Host says which site the request is for, Authorization says who is sending it.</li>
 <li>An empty line marks the end of the headers. This request has no data to send, so it has no body. The server has to be able to handle the request by looking at this one request alone, because it does not remember the requests sent before it (it is stateless).</li>
-<li>This is the response from the server. The status code 200 OK is on the first line. The first digit of the three-digit number is the broad category: 2xx Successful.</li>
+<li>This is the response from the server. The first line (the start line) holds the protocol version and the status code 200. The name that the standard gives this code is OK. This server (the embedded Tomcat of Spring Boot) does not write the name on the start line and sends only the number. The first digit of the three-digit number is the broad category: 2xx Successful.</li>
 <li>The server finds the requested order and returns it in the body.</li>
 </ol>
 <h3>Result of this run</h3>
@@ -80,10 +80,10 @@
 <pre>// Only the controller method is shown (class and field declarations, imports, and the example types' declarations are omitted)
 @GetMapping(&quot;/orders/{id}&quot;)
 OrderDto get(@PathVariable long id) {
-    return orderService.find(id);                 // 200 OK + JSON body
+    return OrderDto.of(orderService.find(id));    // 200 OK + JSON body
 }</pre>
 <h2>Assumptions of this model</h2>
-<p>The structure of the messages (start line, headers, empty line, body) is exactly the shape seen in the raw text exchanged between a real HTTP server and a socket, and only the main headers are kept on screen. The status code for each situation follows the definitions in the HTTP standard (RFC 9110) and the conventions widely used in REST APIs. Some designs return 404 instead of 403 for a request about another user's resource, to hide that the resource exists.</p>
+<p>All nine situations were checked by sending the request text on the screen as it is, through a socket, to a real server that has the code on the screen (the controller methods and the security configuration), and confirming that the start line, the headers shown on the screen, and the body of the text that came back match the model. The server is Spring Boot 4.1.1 (embedded Tomcat 11.0.24, Spring Security 7.1.1, JDK 21). In place of &quot;Bearer eyJ…&quot; in the request, a real JWT signed with a test key (member 7) was used, Content-Length was added to requests that have a body, and Connection: close was added to every request. Only the main headers are kept on the screen. The real responses have more headers, such as Date, Content-Length or Transfer-Encoding, and the Cache-Control and X-Content-Type-Options headers that Spring Security adds, and the 401 response also had a JSESSIONID cookie. An ellipsis (…) marks where the rest of a value is omitted, and the timestamp value in an error body changes with every response, so it is written as &quot;(time of the response)&quot;. Tomcat does not write the name of the status code (OK, Not Found, and so on) on the start line and sends only the number, as in &quot;HTTP/1.1 200 &quot;. The names in the result table are the names given by the HTTP standard (RFC 9110, section 15), and some servers, such as nginx, send the name along with the number. The bodies of the 400 and 500 responses are the default error response of Spring Boot, and the headers of the 401 and 403 responses are produced by the Bearer token handling of Spring Security, so they differ by version and configuration. Order, OrderDto, OrderRequest, OrderNotFoundException, orderService, and orderRepository are made up for this example, and the other annotations and classes belong to Spring and Bean Validation. Which status code to use in each situation follows the definitions in the HTTP standard and the conventions widely used in REST APIs. Some designs return 404 instead of 403 for a request about another user's resource, to hide that the resource exists.</p>
 <p>Previous lab: <a href="../../lab/congestion/">Flow control and congestion control</a> · Next lab: <a href="../../lab/httpver/">HTTP/1.1, 2, 3</a></p>
   </div>
 
@@ -176,6 +176,6 @@ OrderDto get(@PathVariable long id) {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=4c16fc266a"></script>
+<script src="../../app.js?v=4a01007820"></script>
 </body>
 </html>

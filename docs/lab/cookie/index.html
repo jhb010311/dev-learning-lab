@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=6637e6cb7c">
+<link rel="stylesheet" href="../../app.css?v=e0005e78e5">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 쿠키가 없으면 로그인 상태를 이어 가기 위해 식별 값을 모든 링크의 주소나 폼의 숨은 칸에 일일이 붙여야 하고, 주소에 붙은 값은 링크를 공유하거나 기록에 남을 때 함께 새어 나간다. 쿠키는 이 값을 주소가 아닌 요청 헤더로 오가게 하고 브라우저가 알아서 붙이게 해서, 페이지를 만드는 쪽이 링크마다 값을 챙기지 않아도 되게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — 로그인 뒤 세션 ID(톰캣의 JSESSIONID 쿠키 등)를 보내 같은 사용자임을 알리는 데 주로 쓰고, 언어 같은 설정을 기억하는 데도 쓴다. 로그인용 쿠키에는 HttpOnly, Secure, SameSite를 붙여 스크립트로 읽기, 평문 HTTP로 보내기, 다른 사이트의 요청에 딸려 가기를 막거나 줄인다. 모바일 앱은 쿠키 대신 Authorization 헤더로 토큰을 보내기도 한다.</p>
 <p>HTTP는 요청과 요청을 이어 주지 않습니다. 서버는 앞서 온 요청이 같은 브라우저에서 왔는지 알 수 없습니다. 그래서 로그인에 성공하면 서버가 응답에 작은 값(쿠키)을 실어 보내고, 브라우저는 그것을 보관했다가 같은 사이트로 가는 요청마다 자동으로 붙여 보냅니다.</p>
-<p>일부만 실행으로 확인 · 브라우저와 시험 서버로 확인(브라우저 종료 시 삭제는 미확인)</p>
+<p>실행으로 대조 · Chrome 158(창 없이)과 시험 서버로 모든 조합을 실행해 대조. 브라우저를 끝냈다 같은 프로필로 다시 켜는 조합 포함(기본 시작 설정)</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>쿠키</dt>
@@ -90,7 +90,7 @@ ResponseEntity&lt;Void&gt; login(@RequestBody LoginRequest req) {
 }
 // 응답 헤더: Set-Cookie: sid=abc123; Path=/; HttpOnly</pre>
 <h2>이 모형의 전제</h2>
-<p>Path에 따라 붙는 경로, HttpOnly 쿠키가 document.cookie에 보이지 않는 것, Max-Age가 지난 쿠키가 사라지는 것, 호스트가 다른 주소로는 쿠키가 가지 않는 것은 실제 브라우저와 시험용 서버로 확인한 결과와 같습니다. 브라우저를 닫을 때 세션 쿠키가 지워지는 것은 표준 동작을 따른 것이며 직접 실행해 확인하지는 않았습니다. &quot;이전 탭 복원&quot; 기능을 켠 브라우저는 세션 쿠키를 되살리기도 합니다. Secure와 SameSite, Domain 속성은 이 실습에서 다루지 않았습니다.</p>
+<p>모든 설정 조합을 이 컴퓨터의 Chrome 158(창 없이 실행)과 시험용 서버로 실행해, /orders와 /shop/cart 요청에 Cookie 헤더가 붙었는지, 다른 호스트(other.example)로 간 요청에 붙었는지, 페이지의 document.cookie에 값이 보였는지가 모형과 같은 것을 확인했습니다. 서버가 내려 준 Set-Cookie 값은 화면의 코드(스프링 프레임워크 7.0.9의 ResponseCookie)가 실제로 만든 글이고, Max-Age를 주면 Expires가 함께 붙는 것도 그 출력에서 확인했습니다. 시험용 서버는 Node.js로 만들었고, Chrome이 shop.example과 other.example이라는 이름을 이 컴퓨터의 시험용 서버로 보내게 해서 실행했습니다. &quot;브라우저를 닫았다가 다시 열고&quot;는 Chrome을 정상 종료한 뒤 같은 사용자 데이터 폴더로 다시 켠 것이고, 새 프로필의 기본 시작 설정(새 탭 페이지 열기)에서 본 결과입니다. 이때 수명을 지정하지 않은 쿠키는 사라졌고 Max-Age=3600인 쿠키는 남았습니다. 지난 세션을 복원하며 다시 켜면(설정의 &quot;중단한 위치에서 계속하기&quot;와 같은 시작 방식. 여기서는 --restore-last-session 옵션으로 실행) 수명을 지정하지 않은 쿠키도 남아 있었습니다. 다른 브라우저에서는 확인하지 않았습니다. Secure와 SameSite, Domain 속성은 이 실습에서 다루지 않았습니다.</p>
 <p>앞 실습: <a href="../../lab/httpver/">HTTP/1.1, 2, 3</a> · 다음 실습: <a href="../../lab/etag/">HTTP 캐시와 ETag</a></p>
   </div>
 
@@ -183,6 +183,6 @@ ResponseEntity&lt;Void&gt; login(@RequestBody LoginRequest req) {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=6637e6cb7c"></script>
+<script src="../../app.js?v=e0005e78e5"></script>
 </body>
 </html>

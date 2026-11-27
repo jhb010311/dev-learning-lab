@@ -1,0 +1,13 @@
+# spring framework 7.0.9 ResponseCookie | java 21.0.12.1
+/|session|false => sid=abc123; Path=/
+/|session|true => sid=abc123; Path=/; HttpOnly
+/|hour|false => sid=abc123; Path=/; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:32:38 GMT
+/|hour|true => sid=abc123; Path=/; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:32:38 GMT; HttpOnly
+/|short|false => sid=abc123; Path=/; Max-Age=3; Expires=Fri, 27 Nov 2026 12:32:41 GMT
+/|short|true => sid=abc123; Path=/; Max-Age=3; Expires=Fri, 27 Nov 2026 12:32:41 GMT; HttpOnly
+/shop|session|false => sid=abc123; Path=/shop
+/shop|session|true => sid=abc123; Path=/shop; HttpOnly
+/shop|hour|false => sid=abc123; Path=/shop; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:32:38 GMT
+/shop|hour|true => sid=abc123; Path=/shop; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:32:38 GMT; HttpOnly
+/shop|short|false => sid=abc123; Path=/shop; Max-Age=3; Expires=Fri, 27 Nov 2026 12:32:41 GMT
+/shop|short|true => sid=abc123; Path=/shop; Max-Age=3; Expires=Fri, 27 Nov 2026 12:32:41 GMT; HttpOnly

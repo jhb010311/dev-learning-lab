@@ -10303,15 +10303,14 @@ Lab.register({
   // 파일을 바꾸지 않으면 "바꾼 뒤에 하는 일"은 쓰이지 않으므로 하나로 고정한다
   fix: function (c) { return c.chg ? null : { after: 'none' }; },
   U1: '/app.css?v=1', UREF: '/app.css?v=1&ref=mail', U2: '/app.css?v=2',
-  NEAR: 20, FAR: 200,   // 예시 지연: 사용자와 엣지 사이 왕복 20ms, 엣지와 오리진 사이 왕복 200ms
   code: function (c) {
     var u3 = c.chg && c.after === 'ver' ? this.U2 : this.U1;
-    return '# 오리진이 app.css를 줄 때 붙이는 응답 헤더\nCache-Control: public, s-maxage=' + c.ttl + '     # 공유 캐시(엣지)는 ' + c.ttl + '초 동안 사본을 그대로 써도 된다\n\n// 엣지: 사본을 보관했다가 대신 답하는 서버 (자바가 아니라 Node.js로 줄여 쓴 모습.\n//       fetchFromOrigin과 age는 예시로 만든 도우미 함수다)\nconst store = new Map();                              // 주소(경로 + 쿼리 문자열) → 보관한 사본\nhttp.createServer(async (req, res) => {\n    if (req.method === \'PURGE\') {                     // 무효화: 그 주소의 사본을 지운다\n        store.delete(req.url);\n        return res.end(\'purged\');\n    }\n    const copy = store.get(req.url);\n    if (copy && age(copy) < copy.ttl) {               // 사본이 있고 유효 시간 안\n        res.setHeader(\'X-Cache\', \'HIT\');\n        return res.end(copy.body);                    // 오리진에 묻지 않고 바로 답한다\n    }\n    const fresh = await fetchFromOrigin(req.url);     // 없거나 유효 시간이 지났으면 오리진으로\n    store.set(req.url, fresh);\n    res.setHeader(\'X-Cache\', copy ? \'EXPIRED\' : \'MISS\');\n    res.end(fresh.body);\n});\n\n// 요청 순서\n//  0초  curl https://cdn.shop.example' + this.U1 + '\n// 10초  curl https://cdn.shop.example' + (c.q2 === 'ref' ? this.UREF : this.U1) + (c.chg ? '\n// 30초  오리진의 app.css를 새 내용으로 배포' + (c.after === 'purge' ? '\n//       curl -X PURGE https://cdn.shop.example' + this.U1 + '\n//       (PURGE 요청은 Varnish·Fastly 같은 일부 캐시 서버와 CDN의 방식이다.\n//        CloudFront 등은 콘솔이나 API로 무효화를 요청한다)' : '') : '') + '\n// 40초  curl https://cdn.shop.example' + u3 + '\n// 80초  curl https://cdn.shop.example' + u3;
+    return '# 오리진이 app.css를 줄 때 붙이는 응답 헤더\nCache-Control: public, s-maxage=' + c.ttl + '     # 공유 캐시(엣지)는 ' + c.ttl + '초 동안 사본을 그대로 써도 된다\n\n# 엣지: 사본을 보관했다가 대신 답하는 서버. 여기서는 nginx의 설정 파일로 적었다 (edge는 예시로 지은 이름)\nproxy_cache_path /var/cache/nginx/edge keys_zone=edge:1m;   # 사본을 둘 폴더와 그 보관소의 이름\nserver {\n    listen 80;\n    location / {\n        proxy_pass http://origin.shop.example;         # 쓸 수 있는 사본이 없으면 오리진에서 받아 온다\n        proxy_cache edge;                              # 받아 온 응답을 사본으로 보관하고, 유효 시간 안이면 사본으로 답한다\n        proxy_cache_key $request_uri;                  # 사본을 찾는 기준: 주소(경로 + 쿼리 문자열)\n        add_header X-Cache $upstream_cache_status;     # 엣지의 판단(MISS, HIT, EXPIRED)을 응답 헤더에 적는다\n    }\n}\n# 유효 시간은 여기에 적지 않았다. nginx가 오리진의 Cache-Control(s-maxage)을 읽어서 정한다\n\n# 요청 순서\n#  0초  curl http://cdn.shop.example' + this.U1 + '\n# 10초  curl http://cdn.shop.example' + (c.q2 === 'ref' ? this.UREF : this.U1) + (c.chg ? '\n# 30초  오리진의 app.css를 새 내용으로 배포' + (c.after === 'purge' ? '\n#       엣지에서 ' + this.U1 + '의 사본을 지운다 (무효화)\n#       (오픈 소스 nginx에서는 그 주소의 캐시 파일을 지운다. Varnish·Fastly는 PURGE 요청으로,\n#        CloudFront 등은 콘솔이나 API로 무효화를 요청한다)' : '') : '') + '\n# 40초  curl http://cdn.shop.example' + u3 + '\n# 80초  curl http://cdn.shop.example' + u3;
   },
   label: function (c) { return '유효 ' + c.ttl + '초' + (c.q2 === 'ref' ? ' · 10초에 ?v=1&ref=mail' : '') + (c.chg ? ' · 30초에 내용 변경' + { none: '', purge: ' + 무효화', ver: ' + 주소를 ?v=2로' }[c.after] : ' · 변경 없음'); },
   columns: ['0초의 요청', '10초의 요청', '40초의 요청', '80초의 요청', '오리진에 간 요청'],
   simulate: function (c) {
-    var ttl = +c.ttl, U1 = this.U1, U3 = c.chg && c.after === 'ver' ? this.U2 : U1, NEAR = this.NEAR, FAR = this.FAR, ev = [], sum = [];
+    var ttl = +c.ttl, U1 = this.U1, U3 = c.chg && c.after === 'ver' ? this.U2 : U1, ev = [], sum = [];
     var st = { t: -1, reqs: [], entries: [], origin: 'old', oc: 0, cur: null, changed: false, act: '', addr: '' };
     function push(s, k) { ev.push({ s: s, k: k, snap: JSON.parse(JSON.stringify(st)) }); }
     function find(url) { return st.entries.filter(function (e) { return e.url === url; })[0]; }
@@ -10321,8 +10320,8 @@ Lab.register({
       var e = find(url), status = !e ? 'MISS' : t - e.at < ttl ? 'HIT' : 'EXPIRED', age = e ? t - e.at : 0, ver;
       if (status === 'HIT') ver = e.ver;
       else { st.oc++; ver = st.origin; if (e) { e.ver = ver; e.at = t; } else st.entries.push({ url: url, ver: ver, at: t }); }
-      var ms = status === 'HIT' ? NEAR : NEAR + FAR, stale = status === 'HIT' && ver !== st.origin;
-      st.t = t; st.cur = { t: t, url: url, status: status, ver: ver, ms: ms, stale: stale, age: age };
+      var stale = status === 'HIT' && ver !== st.origin;
+      st.t = t; st.cur = { t: t, url: url, status: status, ver: ver, origin: status !== 'HIT', stale: stale, age: age };
       st.reqs.push(st.cur);
       return st.cur;
     }
@@ -10349,7 +10348,7 @@ Lab.register({
     if (r4.status === 'EXPIRED') push('80초: 사용자가 ' + U3 + ' 주소를 요청합니다. 사본이 있지만 받아 온 지 ' + r4.age + '초가 지나 유효 시간(' + ttl + '초)을 넘겼습니다(EXPIRED). 엣지는 이 사본을 그대로 쓰지 않고 오리진에 다시 요청합니다.' + (c.chg ? ' 이번에 받아 온 것은 새 내용입니다. 이제야 사용자에게 바뀐 파일이 전달됩니다.' : ' 내용은 그대로지만 사본의 유효 시간이 다시 시작됩니다.'), c.chg ? 'good' : '');
     else push('80초: 사용자가 ' + U3 + ' 주소를 요청합니다. 사본은 받아 온 지 ' + r4.age + '초라 유효 시간(' + ttl + '초) 안입니다(HIT). 엣지가 바로 답합니다.' + (r4.stale ? ' 오리진의 파일이 바뀐 지 50초가 지났는데도 사용자는 여전히 옛 내용을 받습니다. 유효 시간이 끝나는 ' + ttl + '초까지 계속 이렇게 됩니다.' : ''), r4.stale ? 'bad' : 'good');
     var stales = st.reqs.filter(function (r) { return r.stale; }).length;
-    sum.push('엣지가 바로 답하면 가까운 거리만 오가므로 빠르고(예시 ' + NEAR + 'ms), 오리진까지 가면 먼 거리가 더해집니다(예시 ' + (NEAR + FAR) + 'ms). 오리진이 받는 요청도 줄어듭니다. 이 시간은 차이를 보이기 위한 예시입니다.');
+    sum.push('엣지가 바로 답한 요청(HIT)은 사용자와 가까운 엣지까지만 다녀옵니다. MISS나 EXPIRED인 요청만 엣지가 멀리 있는 오리진까지 다녀옵니다. 그만큼 요청이 오가는 거리가 짧아지고 오리진이 받는 요청도 줄어듭니다.');
     if (stales) sum.push('엣지는 유효 시간 동안 오리진에 다시 묻지 않습니다. 그래서 오리진의 파일을 바꿔도 유효 시간이 남은 사본이 계속 나갑니다. 유효 시간을 길게 잡을수록 빠르지만 바뀐 내용이 늦게 퍼집니다.' + (c.ttl === '60' ? ' 60초로 잡은 이 설정에서는 80초의 요청부터 새 내용이 나갔습니다.' : ''));
     if (c.chg && c.after === 'purge') sum.push('무효화(purge)는 유효 시간이 남은 사본을 강제로 지우는 기능입니다. 지운 뒤의 첫 요청은 MISS가 되어 오리진에서 새 내용을 받아 옵니다. 지우는 것은 지정한 주소의 사본뿐이고, 사용자의 브라우저가 따로 보관한 사본까지 지우지는 못합니다.');
     if (c.chg && c.after === 'ver') sum.push('쿼리 문자열이 다르면 엣지는 다른 사본으로 봅니다. 이것을 이용해 파일을 바꿀 때마다 주소의 버전을 올리면(?v=2, 또는 파일 이름에 해시를 붙임) 무효화 없이도 새 내용이 곧바로 나갑니다. 주소가 내용과 함께 바뀌므로 유효 시간을 아주 길게 잡아도 됩니다. 옛 주소 ' + U1 + '의 사본은 옛 내용 그대로 남습니다.');
@@ -10362,7 +10361,7 @@ Lab.register({
     if (!s) { H.text(v, '실행을 누르면 0초의 첫 요청부터 시작합니다.'); return; }
     var name = function (x) { return !c.chg ? '사본' : x === 'old' ? '옛 내용' : '새 내용'; };
     H.counters(v, [[s.reqs.filter(function (r) { return r.status === 'HIT'; }).length + '번', '엣지가 바로 답함'], [s.oc + '번', '오리진에 간 요청']]);
-    H.table(v, ['시각', '요청한 주소', '엣지의 판단', '사용자가 받은 것', '걸린 시간 (예시)'], s.reqs.map(function (r) { return { cells: [r.t + '초', r.url, { v: r.status, cls: r.status === 'HIT' ? 'good' : 'hot' }, { v: name(r.ver) + (r.stale ? ' (오리진은 이미 바뀜)' : ''), cls: r.stale ? 'bad' : '' }, r.ms + 'ms'] }; }), '사용자의 요청');
+    H.table(v, ['시각', '요청한 주소', '엣지의 판단', '사용자가 받은 것', '요청이 간 곳'], s.reqs.map(function (r) { return { cells: [r.t + '초', r.url, { v: r.status, cls: r.status === 'HIT' ? 'good' : 'hot' }, { v: name(r.ver) + (r.stale ? ' (오리진은 이미 바뀜)' : ''), cls: r.stale ? 'bad' : '' }, r.origin ? '오리진까지' : '엣지까지'] }; }), '사용자의 요청');
   },
   // 그림: 사용자 → 엣지 → 오리진. 엣지 안에 보관한 사본을 주소별로 쌓는다. 엣지에서 오리진으로 가는 화살표는 MISS나 EXPIRED일 때만 생긴다.
   draw: function (P, sim, shown) {
@@ -10379,10 +10378,10 @@ Lab.register({
     });
     P.box('o', 504, 62, 160, 60, { cls: s.act === 'change' && !cur ? 'hot' : 'plain', title: '오리진 (원본 서버)', sub: ['멀리 있다', 'app.css: ' + (c.chg ? (s.origin === 'old' ? '옛 내용' : '새 내용') : '그대로')] });
     if (cur) { P.arrow('ue', 'u:r', 'ed:l', { label: '요청' }); if (cur.status !== 'HIT') P.arrow('eo', 'ed:r', 'o:l', { cls: 'hot', label: '받으러 감' }); }
-    P.box('now', 16, 240, 648, 36, { cls: !cur ? (s.act === 'purge' || s.act === 'ver' ? 'good' : s.act === 'change' ? 'plain' : 'ghost') : cur.stale ? 'bad' : cur.status === 'HIT' ? 'good' : 'hot', title: cur ? cur.t + '초: GET ' + cur.url : s.act === 'purge' ? '30초: 엣지에 ' + this.U1 + '의 무효화(purge)를 요청함' : s.act === 'ver' ? '30초: 페이지가 가리키는 주소를 ' + this.U2 + '로 바꿈' : s.act === 'change' ? '30초: 오리진의 파일을 바꿈' : '아직 요청 전', right: s.act === 'purge' && !cur ? '엣지가 그 주소의 사본을 지움' : s.act === 'ver' && !cur ? '엣지의 사본은 그대로' : cur ? cur.status + (c.chg ? ' · ' + name(cur.ver) : '') + ' · ' + cur.ms + 'ms (예시)' : '' });
-    P.note('엣지에서 오리진으로 가는 화살표가 없는 단계는 엣지가 보관한 사본으로 바로 답한 것입니다. 빨간 사본은 오리진의 지금 내용과 다른 옛 사본입니다. 걸린 시간은 거리 차이를 보이기 위한 예시입니다.');
+    P.box('now', 16, 240, 648, 36, { cls: !cur ? (s.act === 'purge' || s.act === 'ver' ? 'good' : s.act === 'change' ? 'plain' : 'ghost') : cur.stale ? 'bad' : cur.status === 'HIT' ? 'good' : 'hot', title: cur ? cur.t + '초: GET ' + cur.url : s.act === 'purge' ? '30초: 엣지에 ' + this.U1 + '의 무효화(purge)를 요청함' : s.act === 'ver' ? '30초: 페이지가 가리키는 주소를 ' + this.U2 + '로 바꿈' : s.act === 'change' ? '30초: 오리진의 파일을 바꿈' : '아직 요청 전', right: s.act === 'purge' && !cur ? '엣지가 그 주소의 사본을 지움' : s.act === 'ver' && !cur ? '엣지의 사본은 그대로' : cur ? cur.status + (c.chg ? ' · ' + name(cur.ver) : '') + ' · ' + (cur.origin ? '오리진까지 다녀옴' : '엣지에서 끝남') : '' });
+    P.note('엣지에서 오리진으로 가는 화살표가 없는 단계는 엣지가 보관한 사본으로 바로 답한 것입니다. 빨간 사본은 오리진의 지금 내용과 다른 옛 사본입니다.');
   },
-  assume: '열여섯 가지 조합(파일을 바꾸지 않으면 "바꾼 뒤에 하는 일"은 쓰이지 않음)을 127.0.0.1에 띄운 오리진 서버와 엣지 역할의 작은 캐싱 프록시로 실행해, 네 번의 요청이 각각 MISS, HIT, EXPIRED 가운데 무엇이었는지와 받은 내용, 오리진에 도착한 요청 수가 모형과 같은 것을 확인했습니다. 엣지는 Node.js 24로 직접 만든 시험용이며, 사본을 보관해도 되는지와 유효 시간이 남았는지는 HTTP 캐시 규칙 구현인 http-cache-semantics 4.2(공유 캐시 모드)에 맡겼습니다. 80초를 기다리지 않도록 엣지의 시계를 빠르게 돌려(모형의 1초를 실제 30ms로) 시험했고, 사용자 역할은 Node의 fetch와 curl 8.21이 번갈아 맡았습니다. 실제 CDN 서비스에서 확인한 것은 아닙니다. 걸린 시간(20ms, 220ms)과 "가깝다, 멀다"는 측정값이 아니라 차이를 보이기 위한 예시입니다. s-maxage가 공유 캐시의 유효 시간을 정한다는 것과 유효 시간이 지난 사본을 그대로 쓰지 않는다는 것은 RFC 9111 4.2절과 5.2.2.10절, 사본을 요청 메서드와 주소로 찾는다는 것은 2절을 따랐습니다. HIT, MISS, EXPIRED라는 이름과 X-Cache 헤더는 표준이 아니라 여러 CDN과 프록시가 쓰는 관례이고 제품마다 표기가 다릅니다. 무효화(purge)도 표준에 없는 제품별 기능이며, 여기서는 PURGE 메서드로 한 주소의 사본을 지우는 방식(Varnish·Fastly 등)을 따랐습니다. CloudFront 같은 곳은 PURGE 요청을 받지 않고 콘솔이나 API(예: aws cloudfront create-invalidation)로 무효화를 요청합니다. 유효 시간이 지났을 때 이 모형의 엣지는 파일 전체를 다시 받지만, 실제 CDN은 대개 조건부 요청으로 "바뀌었는지"만 먼저 묻습니다(HTTP 캐시와 ETag 실습 참고). 엣지가 여러 지역에 여러 대 있고 저마다 사본을 따로 보관한다는 것, 브라우저가 따로 보관하는 사본, 사본을 미리 채워 두는 기능은 다루지 않았습니다.',
+  assume: '열여섯 가지 조합(파일을 바꾸지 않으면 "바꾼 뒤에 하는 일"은 쓰이지 않음)을 엣지 자리에 nginx 1.27.5의 proxy_cache를 놓고 실행해, 네 번의 요청이 각각 MISS, HIT, EXPIRED 가운데 무엇이었는지(nginx의 $upstream_cache_status 값)와 받은 내용, 요청마다 오리진까지 갔는지, 오리진에 도착한 요청 수가 모형과 같은 것을 확인했습니다. 상용 CDN 서비스가 아니라 nginx의 proxy_cache로 확인한 것입니다. nginx는 Docker 컨테이너에서 화면의 설정(proxy_cache, proxy_cache_key $request_uri, X-Cache 헤더)으로 돌렸고, 오리진은 Node.js 24로 만든 시험용 서버이며, 사용자 역할은 Node의 fetch와 curl 8.21이 번갈아 맡았습니다. 시계를 빠르게 돌리지 않고 실제로 0초, 10초, 40초, 80초에 요청했습니다. 사본을 보관할지와 유효 시간은 nginx가 오리진의 Cache-Control: public, s-maxage 값을 읽어 정했습니다. 오픈 소스 nginx에는 무효화 요청을 받는 기능이 없어서(proxy_cache_purge 지시어는 상용판에 있음), 무효화는 그 주소의 캐시 파일을 엣지에서 지우는 방법으로 했습니다. 엣지와 오리진이 한 컴퓨터에 있었으므로 "가깝다, 멀다"와 그에 따른 속도 차이는 실행으로 재지 않았고, 요청이 오리진까지 갔는지만 확인했습니다. s-maxage가 공유 캐시의 유효 시간을 정한다는 것과 유효 시간이 지난 사본을 그대로 쓰지 않는다는 것은 RFC 9111 4.2절과 5.2.2.10절, 사본을 요청 메서드와 주소로 찾는다는 것은 2절에 있습니다. HIT, MISS, EXPIRED라는 이름과 X-Cache 헤더는 표준이 아니라 여러 CDN과 프록시가 쓰는 관례이고 제품마다 표기가 다릅니다. 무효화(purge)도 표준에 없는 제품별 기능입니다. Varnish·Fastly 등은 PURGE 메서드의 요청으로 한 주소의 사본을 지우고, CloudFront 같은 곳은 콘솔이나 API(예: aws cloudfront create-invalidation)로 무효화를 요청합니다. 유효 시간이 지났을 때 이 실습의 엣지는 파일 전체를 다시 받지만(nginx의 기본 동작), 실제 CDN은 대개 조건부 요청으로 "바뀌었는지"만 먼저 묻습니다(HTTP 캐시와 ETag 실습 참고). 엣지가 여러 지역에 여러 대 있고 저마다 사본을 따로 보관한다는 것, 브라우저가 따로 보관하는 사본, 사본을 미리 채워 두는 기능은 다루지 않았습니다.',
 });
 
 Lab.register({
@@ -26503,50 +26502,50 @@ Lab.register({
     return '# nginx (리버스 프록시)\nserver {\n    listen 443 ssl;\n    server_name shop.example;\n    ssl_certificate     /etc/nginx/certs/shop.example.crt;   # 인증서\n    ssl_certificate_key /etc/nginx/certs/shop.example.key;   # 개인키\n\n    location /static/ {                  # 정적 파일은 직접 응답\n        root /var/www;\n    }\n    location / {                         # 나머지는 애플리케이션 서버로 전달\n        proxy_pass http://127.0.0.1:8080;\n        proxy_set_header X-Forwarded-For $remote_addr;\n    }\n}';
   },
   label: function (c) { return (c.what === 'api' ? '동적 페이지' : '정적 파일' + (c.cdn ? ' (CDN)' : '')) + ' · DNS 캐시 ' + (c.dns ? '있음' : '없음') + ' · 연결 재사용 ' + (c.conn ? '함' : '안 함'); },
-  columns: ['전체 시간', '거친 단계', '건너뛴 단계', '응답을 만든 곳'],
+  columns: ['브라우저가 기다린 왕복', '거친 단계', '건너뛴 단계', '응답을 만든 곳'],
   simulate: function (c) {
-    var ev = [], rows = [], total = 0, skipped = 0, sum = [], cdn = c.what === 'static' && c.cdn, rtt = cdn ? 10 : 30, one = rtt / 2, maker;
-    function step(name, ms, s, k, skip) { if (skip) skipped++; else total += ms; rows.push({ cls: skip ? 'gone' : '', cells: [name, skip ? '건너뜀' : ms + 'ms', { v: skip ? '-' : total + 'ms', cls: k === 'good' ? 'good' : '' }] }); ev.push({ s: s, k: k, snap: { rows: rows.slice(), total: total } }); }
+    var ev = [], rows = [], total = 0, skipped = 0, sum = [], cdn = c.what === 'static' && c.cdn, one = 0.5, maker;
+    function step(name, rt, s, k, skip) { if (skip) skipped++; else total += rt; rows.push({ cls: skip ? 'gone' : '', cells: [name, skip ? '건너뜀' : rt === 1 ? '왕복 1번' : rt ? '왕복의 절반' : '-', { v: skip ? '-' : total + '번', cls: k === 'good' ? 'good' : '' }] }); ev.push({ s: s, k: k, snap: { rows: rows.slice(), total: total } }); }
     step('주소 해석', 0, '브라우저가 주소 https://shop.example' + (c.what === 'api' ? '/orders' : '/static/logo.png') + '를 프로토콜(https), 호스트(shop.example), 경로로 나눕니다. https이므로 443번 포트로 접속할 것입니다.', '');
-    if (c.dns) step('DNS 조회', 0, '도메인의 IP 주소가 브라우저나 운영체제의 캐시에 남아 있습니다. DNS 서버에 묻지 않습니다.', 'good', true);
-    else step('DNS 조회', 40, 'shop.example의 IP 주소를 모릅니다. DNS 서버에 물어 IP 주소를 받아 옵니다' + (cdn ? '. CDN을 쓰는 도메인이라 사용자와 가까운 CDN 서버의 주소가 돌아옵니다.' : '.') + ' 결과는 정해진 시간(TTL) 동안 캐시에 보관됩니다.', '');
+    if (c.dns || c.conn) step('DNS 조회', 0, c.dns ? '도메인의 IP 주소가 브라우저나 운영체제의 캐시에 남아 있습니다. DNS 서버에 묻지 않습니다.' : '이 서버와 맺어 둔 연결을 그대로 쓸 것이므로 IP 주소를 다시 알아낼 필요가 없습니다. DNS 캐시에 주소가 남아 있지 않아도 DNS 서버에 묻지 않습니다.', 'good', true);
+    else step('DNS 조회', 1, 'shop.example의 IP 주소를 모릅니다. DNS 서버에 물어 IP 주소를 받아 옵니다. DNS 서버까지 한 번 왕복합니다' + (cdn ? '. CDN을 쓰는 도메인이라 사용자와 가까운 CDN 서버의 주소가 돌아옵니다.' : '.') + ' 결과는 정해진 시간(TTL) 동안 캐시에 보관됩니다.', '');
     if (c.conn) { step('TCP 연결', 0, '이 서버와 맺어 둔 연결이 아직 살아 있습니다(keep-alive). 새로 연결하지 않고 그대로 씁니다.', 'good', true); step('TLS 핸드셰이크', 0, '기존 연결은 이미 암호화돼 있습니다. 핸드셰이크도 다시 하지 않습니다.', 'good', true); }
-    else { step('TCP 연결', rtt, '그 IP의 443번 포트로 TCP 연결을 맺습니다(3-way handshake). 서버까지 한 번 왕복하는 시간이 듭니다.', ''); step('TLS 핸드셰이크', rtt, 'TLS 핸드셰이크로 서버의 인증서를 확인하고 암호화 키를 합의합니다. 한 번 더 왕복합니다.', ''); }
+    else { step('TCP 연결', 1, '그 IP의 443번 포트로 TCP 연결을 맺습니다(3-way handshake). 서버까지 한 번 왕복하는 시간이 듭니다.', ''); step('TLS 핸드셰이크', 1, 'TLS 핸드셰이크로 서버의 인증서를 확인하고 암호화 키를 합의합니다. 한 번 더 왕복합니다(TLS 1.3 기준).', ''); }
     step('HTTP 요청 전송', one, '암호화된 연결 위로 HTTP 요청을 보냅니다. 요청 줄, 헤더(Host, 쿠키, User-Agent 등)가 서버로 갑니다. 서버까지 한 방향으로 가는 시간(왕복의 절반)이 듭니다.', '');
-    if (cdn) { maker = 'CDN 서버'; step('CDN 서버', 2, '사용자와 가까운 곳에 있는 CDN 서버가 요청을 받습니다. 보관하고 있던 logo.png 사본을 바로 돌려줍니다. 원래 서버(오리진)에는 요청이 가지 않습니다.', 'good'); }
+    if (cdn) { maker = 'CDN 서버'; step('CDN 서버', 0, '사용자와 가까운 곳에 있는 CDN 서버가 요청을 받습니다. 보관하고 있던 logo.png 사본을 바로 돌려줍니다. 원래 서버(오리진)에는 요청이 가지 않습니다.', 'good'); }
     else {
-      step('리버스 프록시 (nginx)', 1, '가장 먼저 요청을 받는 것은 nginx입니다. TLS를 풀고, 경로를 보고 어디서 처리할지 정합니다.', '');
-      if (c.what === 'static') { maker = '웹 서버 (nginx)'; step('정적 파일 응답', 2, '/static/ 경로이므로 nginx가 디스크의 파일을 직접 읽어 응답합니다. 애플리케이션 서버를 거치지 않습니다.', 'good'); }
+      step('리버스 프록시 (nginx)', 0, '가장 먼저 요청을 받는 것은 nginx입니다. TLS를 풀고, 경로를 보고 어디서 처리할지 정합니다.', '');
+      if (c.what === 'static') { maker = '웹 서버 (nginx)'; step('정적 파일 응답', 0, '/static/ 경로이므로 nginx가 디스크의 파일을 직접 읽어 응답합니다. 애플리케이션 서버를 거치지 않습니다.', 'good'); }
       else { maker = '애플리케이션 서버 (스프링)';
-        step('애플리케이션 서버 (톰캣)', 2, 'nginx가 요청을 뒤쪽의 톰캣(8080 포트)으로 넘깁니다. 톰캣이 스레드 풀에서 스레드 하나를 배정하고, 필터를 거쳐 스프링의 DispatcherServlet으로 전달합니다.', '');
-        step('스프링 (컨트롤러 → 서비스)', 5, 'DispatcherServlet이 /orders를 처리할 컨트롤러를 찾아 실행합니다. 컨트롤러는 서비스를, 서비스는 리포지토리를 호출합니다.', '');
-        step('DB 조회', 20, '커넥션 풀에서 커넥션을 빌려 SQL을 실행하고 결과를 받습니다. 서버 안에서 쓰는 시간 가운데 가장 큰 부분입니다.', '');
-        step('응답 생성', 3, '조회 결과를 JSON이나 HTML로 바꿔 응답을 만듭니다. 응답은 톰캣, nginx를 거쳐 되돌아갑니다.', '');
+        step('애플리케이션 서버 (톰캣)', 0, 'nginx가 요청을 뒤쪽의 톰캣(8080 포트)으로 넘깁니다. 톰캣이 스레드 풀에서 스레드 하나를 배정하고, 필터를 거쳐 스프링의 DispatcherServlet으로 전달합니다.', '');
+        step('스프링 (컨트롤러 → 서비스)', 0, 'DispatcherServlet이 /orders를 처리할 컨트롤러를 찾아 실행합니다. 컨트롤러는 서비스를, 서비스는 리포지토리를 호출합니다.', '');
+        step('DB 조회', 0, '커넥션 풀에서 커넥션을 빌려 SQL을 실행하고 결과를 받은 뒤, 커넥션을 풀에 돌려줍니다.', '');
+        step('응답 생성', 0, '조회 결과를 JSON이나 HTML로 바꿔 응답을 만듭니다. 응답은 톰캣, nginx를 거쳐 되돌아갑니다.', '');
       }
     }
     step('응답 수신과 화면 표시', one, '응답이 서버에서 브라우저까지 한 방향으로 와서 도착합니다. HTML이라면 브라우저가 해석하면서 그 안의 CSS, 스크립트, 이미지 주소를 발견하고, 그것들에 대해 같은 과정을 반복합니다.', 'good');
-    if (!c.dns || !c.conn) sum.push((!c.dns && !c.conn ? '첫 요청에서는 DNS 조회, TCP 연결, TLS 핸드셰이크가' : !c.dns ? '이번 요청에서는 DNS 조회가' : '이번 요청에서는 TCP 연결과 TLS 핸드셰이크가') + ' 실제 요청보다 먼저 일어납니다. 서버가 아무리 빨라도 이 왕복들은 줄지 않으므로, 연결을 유지해 재사용하는 것(keep-alive, HTTP/2)이 체감 속도에 큰 영향을 줍니다.');
+    if (!c.conn) sum.push((!c.dns ? '첫 요청에서는 DNS 조회, TCP 연결, TLS 핸드셰이크가' : '이번 요청에서는 TCP 연결과 TLS 핸드셰이크가') + ' 실제 요청보다 먼저 일어나, 요청 하나에 왕복이 ' + total + '번 듭니다. 연결을 다시 쓰면 1번입니다. 서버가 아무리 빨라도 이 왕복들은 줄지 않으므로, 연결을 유지해 재사용하는 것(keep-alive, HTTP/2)이 체감 속도에 큰 영향을 줍니다.'); else if (!c.dns) sum.push('맺어 둔 연결을 다시 쓰면 DNS 캐시가 비어 있어도 DNS 조회를 하지 않습니다. 이름을 IP 주소로 바꾸는 일은 새 연결을 맺을 때만 필요합니다.');
     if (c.what === 'static' && !cdn) sum.push('정적 파일은 웹 서버가 직접 내어 줍니다. 애플리케이션 서버(WAS)는 실행해야 결과가 나오는 요청만 맡습니다. 리버스 프록시를 앞에 두면 TLS 처리, 정적 파일, 부하 분산, 내부 서버 숨기기를 한곳에서 할 수 있습니다.');
-    if (cdn) sum.push('CDN은 정적 파일의 사본을 세계 여러 곳에 두고 가까운 곳에서 응답합니다. 왕복 시간이 짧아지고, 원래 서버로 오는 요청이 줄어듭니다.');
-    if (c.what === 'api') sum.push('이 예에서는 서버가 쓰는 31ms 가운데 20ms가 DB 조회입니다. 실제 비중은 요청마다 다릅니다. 성능 문제를 볼 때 어느 구간에서 시간이 드는지부터 나눠 보는 이유입니다.');
-    return { events: ev, summary: sum, row: [total + 'ms', (rows.length - skipped) + '개', skipped + '개', maker] };
+    if (cdn) sum.push('CDN은 정적 파일의 사본을 세계 여러 곳에 두고 가까운 곳에서 응답합니다. 왕복 횟수는 그대로지만 한 번의 왕복에 드는 시간이 짧아지고, 원래 서버로 오는 요청이 줄어듭니다.');
+    if (c.what === 'api') sum.push('서버 안에서는 요청이 nginx, 톰캣, 스프링, DB를 차례로 거칩니다. 어느 구간에서 시간이 얼마나 드는지는 요청과 쿼리에 따라 다릅니다. 성능 문제를 볼 때 어느 구간에서 시간이 드는지부터 나눠 보는 이유입니다.');
+    return { events: ev, summary: sum, row: [total + '번', (rows.length - skipped) + '개', skipped + '개', maker] };
   },
   render: function (v, sim, t, H, shown) {
     var last = shown[shown.length - 1], s = last ? last.snap : { rows: [], total: 0 };
-    if (s.rows.length) H.table(v, ['단계', '걸린 시간', '누적'], s.rows, '거친 단계'); else H.text(v, '실행을 누르면 시작합니다.');
+    if (s.rows.length) H.table(v, ['단계', '상대와 주고받은 왕복', '누적 왕복'], s.rows, '거친 단계'); else H.text(v, '실행을 누르면 시작합니다.');
   },
   // 그림: 브라우저에서 출발한 요청이 DNS, 프록시, 애플리케이션 서버, DB를 차례로 거치는 순서.
   draw: function (P, sim, shown) {
     var c = sim.c, last = shown[shown.length - 1], s = last ? last.snap : { rows: [], total: 0 }, stat = c.what === 'static', cdn = stat && c.cdn, edge = cdn ? 'cdn' : 'px';
     var actors = [['b', '브라우저', 'wait'], ['dns', 'DNS']].concat(cdn ? [['cdn', 'CDN 서버']] : [['px', 'nginx (프록시)']]).concat(stat ? [] : [['app', '톰캣 + 스프링'], ['db', 'DB']]);
     var map = { '주소 해석': ['b'], 'DNS 조회': ['b', 'dns'], 'TCP 연결': ['b', edge], 'TLS 핸드셰이크': ['b', edge], 'HTTP 요청 전송': ['b', edge], '리버스 프록시 (nginx)': ['px'], '애플리케이션 서버 (톰캣)': ['px', 'app'], '스프링 (컨트롤러 → 서비스)': ['app'], 'DB 조회': ['app', 'db'], '응답 생성': ['app', 'px'], '응답 수신과 화면 표시': [edge, 'b'], '정적 파일 응답': [edge], 'CDN 서버': ['cdn'] };
-    var msgs = s.rows.map(function (r) { var name = P.v(r.cells[0]), m = map[name] || ['b']; return { f: m[0], t: m[1], s: name.replace(/ \(.*\)$/, '') + ' ' + P.v(r.cells[1]), cls: P.c(r.cells[2]) }; });
+    var msgs = s.rows.map(function (r) { var name = P.v(r.cells[0]), m = map[name] || ['b']; return { f: m[0], t: m[1], s: name.replace(/ \(.*\)$/, '') + (P.v(r.cells[1]) === '-' ? '' : ' ' + P.v(r.cells[1])), cls: P.c(r.cells[2]) }; });
     var end = P.seq(actors, msgs, { keep: 11 });
-    P.box('tot', 16, end + 14, 648, 34, { cls: 'plain', title: '지금까지 걸린 시간', right: s.total + 'ms' });
+    P.box('tot', 16, end + 14, 648, 34, { cls: 'plain', title: '지금까지 브라우저가 기다린 왕복', right: s.total + '번' });
     P.size(680, end + 64);
-    P.note('화살표는 그 단계에서 누가 누구에게 갔는지를, 숫자는 걸린 시간을 나타냅니다.');
+    P.note('화살표는 그 단계에서 누가 누구에게 갔는지를 나타냅니다. 왕복 수는 브라우저가 상대에게 보내고 답을 받기까지 오간 횟수입니다.');
   },
-  assume: '시간은 상대적인 크기를 보이기 위한 예시입니다(서버까지 왕복 30ms이고 한 방향은 그 절반인 15ms, CDN 서버까지는 왕복 10ms, DNS 조회 40ms, DB 조회 20ms). 실제 값은 거리와 네트워크, 쿼리에 따라 크게 다릅니다. 구성은 nginx가 앞에서 TLS를 처리하고 뒤의 스프링 부트(내장 톰캣)로 넘기는 흔한 형태를 가정했습니다. 단계가 실제로 이 순서로 일어나고 연결을 재사용하면 앞의 세 단계가 사라진다는 점은 curl로 공개 사이트에 연달아 두 번 요청해 확인했습니다. 첫 요청은 DNS 조회 27ms, TCP 연결 완료 60ms, TLS 완료 156ms, 첫 바이트 194ms였고, 같은 연결로 보낸 두 번째 요청은 DNS·TCP·TLS가 0이고 전체 40ms였습니다. 리버스 프록시 뒤의 구간은 직접 확인하지 못했습니다.',
+  assume: '열여섯 가지 조합의 단계를 실제 소프트웨어로 실행해, 단계마다 그 일이 일어났는지와 왕복 횟수, 응답을 만든 곳이 모형과 같은 것을 확인했습니다. 구성은 Docker 네트워크 하나에 DNS 서버(dnsmasq 2.92), 화면의 설정을 쓴 nginx 1.27.5, 스프링 부트 4.1.1(내장 톰캣 11.0.24, HikariCP, MySQL 8.4)을 두고, 브라우저 역할은 curl 8.22가 맡았습니다. 실제 브라우저로 실행한 것은 아닙니다. 왕복 횟수는 curl 쪽에서 나가는 패킷에 100ms 지연을 넣고(tc netem) curl이 잰 시간을 100ms로 나눠 셌습니다. 요청과 응답의 왕복은 서버가 처리한 시간을 빼고 셌고, 전체를 두 번 실행해 두 번 모두 같은 값이 나왔습니다. 첫 요청은 DNS 조회, TCP 연결, TLS 핸드셰이크(TLS 1.3), 요청과 응답에 한 번씩 모두 4번이었고, 연결을 다시 쓴 요청은 1번이었습니다. 시간 자체는 거리와 네트워크에 따라 달라지므로 화면에 적지 않았습니다. DNS 서버에 질의가 실제로 갔는지는 dnsmasq의 기록으로 확인했습니다. DNS 캐시는 curl의 것(60초 유지)이고, 캐시가 지난 뒤에도 연결이 남아 있으면 질의가 나가지 않는 것을 확인했습니다. 서버 쪽에서는 nginx가 TLS를 풀고 /static/은 뒤로 넘기지 않고 직접 응답한 것, 나머지 요청이 8080 포트의 톰캣 스레드, 필터, DispatcherServlet, 컨트롤러, 서비스, 리포지토리를 차례로 거쳐 커넥션 풀에서 빌린 커넥션으로 SQL을 실행한 것을 각 서버의 기록으로 확인했습니다. 화면의 nginx 설정은 스프링 부트가 같은 컴퓨터(127.0.0.1:8080)에 있는 경우이고, 실행에서는 다른 컨테이너의 8080 포트로 넘겼습니다. CDN은 상용 서비스가 아니라 nginx의 proxy_cache로 대신했고, DNS가 그 서버의 주소를 돌려주며 사본으로 답해 원래 서버에 요청이 가지 않는 것까지 확인했습니다. CDN이 사용자와 가까워 왕복 시간이 짧다는 것은 실행으로 재지 않았습니다. TLS 1.2의 핸드셰이크에 왕복이 한 번 더 든다는 것과 브라우저가 TLS 세션 재사용이나 HTTP/3로 왕복을 더 줄이기도 한다는 것은 이 실습에서 실행해 보지 않았습니다.',
 });
 
 Lab.register({
@@ -26839,13 +26838,13 @@ Lab.register({
     var n = c.n, T = 100, RT = 200, ev = [], sum = [], conns, waves, total, stalled = 0, setup;
     function push(s, k, snap) { ev.push({ s: s, k: k, snap: snap }); }
     if (c.ver === '1.1') {
-      conns = 6; waves = Math.ceil(n / 6); setup = 60; total = setup + waves * T + (c.loss ? RT : 0);
+      conns = 6; waves = Math.ceil(n / 6); setup = 30; total = setup + waves * T + (c.loss ? RT : 0);
       push('HTTP/1.1에서는 연결 하나가 요청 하나를 보내고 응답을 다 받아야 다음 요청을 보낼 수 있습니다. 브라우저는 속도를 내려고 같은 서버에 연결을 최대 6개까지 맺습니다. 연결마다 TCP와 TLS 핸드셰이크가 따로 듭니다.', '', { done: 0, wave: 0 });
       for (var w = 1; w <= waves; w++) { var cnt = Math.min(6, n - (w - 1) * 6), lossNow = c.loss && w === 1; push(w + '번째 묶음: 연결 ' + cnt + '개가 파일을 하나씩 맡아 받습니다.' + (n > w * 6 ? ' 나머지 ' + (n - w * 6) + '개는 연결이 빌 때까지 기다립니다.' : w > 1 ? ' 기다리는 파일은 이제 없습니다.' : '') + (lossNow ? ' 연결 하나에서 패킷이 유실돼 그 연결의 파일과, 그 연결을 기다리던 파일들이 재전송 시간만큼 늦어집니다. 다른 연결 5개는 영향을 받지 않습니다.' : ''), lossNow ? 'bad' : '', { done: (w - 1) * 6, wave: w, loss: lossNow }); }
       stalled = c.loss ? waves : 0;
       sum.push((waves > 1 ? '연결 6개로 ' + waves + '번에 나눠 받았습니다.' : '연결 6개로 한 번에 받았습니다.') + ' 앞의 응답이 끝나야 다음 요청을 보낼 수 있어서 파일이 많을수록 줄 서는 시간이 깁니다. 그래서 예전에는 파일을 하나로 합치거나 도메인을 여러 개로 나누는 편법을 썼습니다.');
     } else {
-      conns = 1; waves = 1; setup = c.ver === '3' ? 20 : 30;
+      conns = 1; waves = 1; setup = c.ver === '3' ? 15 : 30;
       push(c.ver === '2' ? 'HTTP/2는 연결 하나 안에 여러 개의 독립된 흐름(스트림)을 만듭니다. 요청과 응답을 작은 조각으로 나눠 번호를 붙이고 섞어서 보내므로, 순서를 기다릴 필요가 없습니다.' : 'HTTP/3도 연결 하나에 여러 스트림을 싣습니다. 차이는 그 아래입니다. TCP 대신 UDP 위에서 동작하는 QUIC을 써서, 연결 수립과 암호화 협상을 한 번에 끝냅니다.', '', { done: 0, wave: 0 });
       push('파일 ' + n + '개의 요청을 한꺼번에 보냅니다. 응답 조각들이 뒤섞여 도착하고, 브라우저가 스트림 번호로 다시 조립합니다. 헤더도 압축해서 보내므로 반복되는 쿠키나 User-Agent를 매번 통째로 보내지 않습니다.', 'good', { done: 0, wave: 1, partial: c.loss });
       if (c.loss) {
@@ -26883,7 +26882,7 @@ Lab.register({
     }
     P.note('가운데 상자가 연결입니다. 아래 칸은 파일로, 초록은 받은 것, 노랑은 받는 중, 빨강은 유실 때문에 멈춘 것, 점선은 차례를 기다리는 것입니다.');
   },
-  assume: '파일 하나를 받는 데 100ms, 유실된 패킷의 재전송에 200ms, 연결 수립에 HTTP/1.1은 60ms(연결 6개가 동시에), HTTP/2는 30ms, HTTP/3는 20ms가 든다고 가정한 모형입니다. 실제 숫자는 네트워크와 파일 크기에 따라 다르며, 브라우저가 같은 서버에 맺는 HTTP/1.1 연결 수 6개는 주요 브라우저의 기본값입니다. 버전별 특징은 각 표준(RFC 9112, 9113, 9114)의 설명을 따랐습니다. 연결 수에 관한 부분은 실제로 확인했습니다. 실제 브라우저(크로미움 기반)에서 0.3초씩 걸리는 요청 18개를 HTTP/1.1 서버에 동시에 보내니 연결 6개로 최대 6개씩 처리되어 931ms가 걸렸고, HTTP/2(Node 내장 구현)로는 요청 30개가 TCP 연결 1개에서 동시에 처리되어 324ms에 끝났습니다. 패킷 유실 시의 차이와 HTTP/3는 검증 환경에서 재현하지 못했습니다.',
+  assume: '시간은 가정한 값으로 만든 모형입니다. 파일 하나를 받는 데 100ms, 유실된 패킷의 재전송에 200ms가 들고, 연결 수립에는 HTTP/1.1과 HTTP/2가 30ms(HTTP/1.1의 연결 6개는 동시에 맺음), HTTP/3가 15ms 든다고 두었습니다. 실제 숫자는 네트워크와 파일 크기에 따라 다릅니다. 연결 수립 시간의 비율(2 대 2 대 1)과 연결 수, 줄 서기는 실제로 실행해 확인했습니다. nginx 1.27.5(http2 on, listen quic)와 크로미움 151(창 없이 실행)을 Docker 네트워크에 두고, 왕복 한 번이 500ms가 되게 지연을 넣은 뒤(tc netem) 1000바이트 파일 6개, 30개, 60개를 한꺼번에 요청했습니다. 연결을 맺는 데 HTTP/1.1과 HTTP/2(TCP와 TLS 1.3)는 왕복 2번, HTTP/3(QUIC)는 1번이 들었습니다. HTTP/1.1은 연결 6개로 6개씩 나눠 받았고(30개는 다섯 묶음, 60개는 두 번 실행해 열 묶음과 열한 묶음), HTTP/2(6개, 30개, 60개)와 HTTP/3(6개, 30개)는 연결 1개로 모든 요청을 기다림 없이 보냈습니다. 다만 HTTP/2에서 30개와 60개의 응답은 TCP의 혼잡 윈도 때문에 왕복 두세 번에 나뉘어 도착해, 이 모형처럼 한 번에 끝나지는 않았습니다. 패킷 유실은 서버에서 오는 큰 패킷 하나를 브라우저 쪽에서 버려(iptables) 만들었습니다. 파일 6개일 때 HTTP/2는 6개 모두가 왕복 한 번만큼 늦게 끝났고 HTTP/3는 1개만 늦게 끝나는 것을 두 번씩 확인했습니다. 30개와 60개의 유실 조합은 늦어진 파일 수가 실행마다 달랐고(HTTP/1.1의 30개에서 5개와 9개), HTTP/3로 60개를 받는 실행과 HTTP/3 실행의 일부는 요청이 실패해, 이 조합들은 실행으로 확인하지 못했습니다. 확인하지 못한 부분은 각 표준(RFC 9112, 9113, 9114, QUIC은 RFC 9000)의 설명을 따랐습니다. 같은 서버에 맺는 HTTP/1.1 연결 6개는 크로미움에서 본 값이고, 주요 브라우저의 기본값으로 알려져 있습니다.',
 });
 
 Lab.register({
@@ -28267,18 +28266,18 @@ Lab.register({
   ],
   CASES: {
     get: { req: ['GET /orders/1 HTTP/1.1', 'Host: shop.example', 'Authorization: Bearer eyJ…'], body: '', status: '200 OK', hdr: ['Content-Type: application/json'], rbody: '{"id":1,"item":"키보드","quantity":2}', who: '없음', next: '받은 본문을 사용' },
-    create: { req: ['POST /orders HTTP/1.1', 'Host: shop.example', 'Authorization: Bearer eyJ…', 'Content-Type: application/json'], body: '{"item":"키보드","quantity":2}', status: '201 Created', hdr: ['Content-Type: application/json', 'Location: /orders/7'], rbody: '{"id":7}', who: '없음', next: 'Location에 적힌 주소가 새 주문' },
+    create: { req: ['POST /orders HTTP/1.1', 'Host: shop.example', 'Authorization: Bearer eyJ…', 'Content-Type: application/json'], body: '{"item":"키보드","quantity":2}', status: '201 Created', hdr: ['Location: /orders/7', 'Content-Type: application/json'], rbody: '{"id":7,"item":"키보드","quantity":2}', who: '없음', next: 'Location에 적힌 주소가 새 주문' },
     delete: { req: ['DELETE /orders/1 HTTP/1.1', 'Host: shop.example', 'Authorization: Bearer eyJ…'], body: '', status: '204 No Content', hdr: [], rbody: '', who: '없음', next: '본문 없이 성공만 확인' },
-    bad: { req: ['POST /orders HTTP/1.1', 'Host: shop.example', 'Authorization: Bearer eyJ…', 'Content-Type: application/json'], body: '{"item":"키보드"}', status: '400 Bad Request', hdr: ['Content-Type: application/json'], rbody: '{"message":"quantity는 필수입니다"}', who: '보낸 쪽 (클라이언트)', next: '요청을 고쳐서 다시 보내야 함. 그대로 다시 보내도 같은 결과' },
-    noauth: { req: ['GET /orders/1 HTTP/1.1', 'Host: shop.example'], body: '', status: '401 Unauthorized', hdr: ['WWW-Authenticate: Bearer'], rbody: '', who: '보낸 쪽 (클라이언트)', next: '로그인해서 인증 정보를 붙여 다시 요청' },
-    forbid: { req: ['GET /orders/55 HTTP/1.1', 'Host: shop.example', 'Authorization: Bearer eyJ…'], body: '', status: '403 Forbidden', hdr: ['Content-Type: application/json'], rbody: '{"message":"접근 권한이 없습니다"}', who: '보낸 쪽 (클라이언트)', next: '같은 계정으로 다시 로그인해도 같은 결과. 권한이 있어야 함' },
+    bad: { req: ['POST /orders HTTP/1.1', 'Host: shop.example', 'Authorization: Bearer eyJ…', 'Content-Type: application/json'], body: '{"item":"키보드"}', status: '400 Bad Request', hdr: ['Content-Type: application/json'], rbody: '{"timestamp":"(응답한 시각)","status":400,"error":"Bad Request","path":"/orders"}', who: '보낸 쪽 (클라이언트)', next: '요청을 고쳐서 다시 보내야 함. 그대로 다시 보내도 같은 결과' },
+    noauth: { req: ['GET /orders/1 HTTP/1.1', 'Host: shop.example'], body: '', status: '401 Unauthorized', hdr: ['WWW-Authenticate: Bearer resource_metadata="…"'], rbody: '', who: '보낸 쪽 (클라이언트)', next: '로그인해서 인증 정보를 붙여 다시 요청' },
+    forbid: { req: ['GET /orders/55 HTTP/1.1', 'Host: shop.example', 'Authorization: Bearer eyJ…'], body: '', status: '403 Forbidden', hdr: ['WWW-Authenticate: Bearer error="insufficient_scope", …'], rbody: '', who: '보낸 쪽 (클라이언트)', next: '같은 계정으로 다시 로그인해도 같은 결과. 권한이 있어야 함' },
     missing: { req: ['GET /orders/999 HTTP/1.1', 'Host: shop.example', 'Authorization: Bearer eyJ…'], body: '', status: '404 Not Found', hdr: ['Content-Type: application/json'], rbody: '{"message":"주문을 찾을 수 없습니다"}', who: '보낸 쪽 (클라이언트)', next: '주소(주문 번호)가 맞는지 확인' },
-    moved: { req: ['GET /order-list HTTP/1.1', 'Host: shop.example'], body: '', status: '301 Moved Permanently', hdr: ['Location: /orders'], rbody: '', who: '없음', next: '브라우저가 Location의 주소로 자동으로 다시 요청' },
-    error: { req: ['GET /orders/1 HTTP/1.1', 'Host: shop.example', 'Authorization: Bearer eyJ…'], body: '', status: '500 Internal Server Error', hdr: ['Content-Type: application/json'], rbody: '{"message":"서버 오류가 발생했습니다"}', who: '서버', next: '요청에는 잘못이 없음. 서버가 고쳐야 하며 잠시 뒤 재시도는 가능' },
+    moved: { req: ['GET /order-list HTTP/1.1', 'Host: shop.example', 'Authorization: Bearer eyJ…'], body: '', status: '301 Moved Permanently', hdr: ['Location: /orders'], rbody: '', who: '없음', next: '브라우저가 Location의 주소로 자동으로 다시 요청' },
+    error: { req: ['GET /orders/1 HTTP/1.1', 'Host: shop.example', 'Authorization: Bearer eyJ…'], body: '', status: '500 Internal Server Error', hdr: ['Content-Type: application/json'], rbody: '{"timestamp":"(응답한 시각)","status":500,"error":"Internal Server Error","path":"/orders/1"}', who: '서버', next: '요청에는 잘못이 없음. 서버가 고쳐야 하며 잠시 뒤 재시도는 가능' },
   },
   code: function (c) {
     var H = '// 컨트롤러 메서드만 보임 (클래스·필드 선언, import, 예시로 만든 타입의 선언은 생략)\n';
-    return { get: H + '@GetMapping("/orders/{id}")\nOrderDto get(@PathVariable long id) {\n    return orderService.find(id);                 // 200 OK + JSON 본문\n}', create: H + '@PostMapping("/orders")\nResponseEntity<OrderDto> create(@RequestBody @Valid OrderRequest req) {\n    OrderDto saved = orderService.create(req);\n    return ResponseEntity.created(URI.create("/orders/" + saved.id()))   // 201 + Location\n                         .body(saved);\n}', delete: H + '@DeleteMapping("/orders/{id}")\n@ResponseStatus(HttpStatus.NO_CONTENT)            // 204, 본문 없음\nvoid delete(@PathVariable long id) {\n    orderService.delete(id);\n}', bad: H + '@PostMapping("/orders")\nResponseEntity<OrderDto> create(@RequestBody @Valid OrderRequest req) {   // "새 주문 등록"과 같은 메서드\n    OrderDto saved = orderService.create(req);\n    return ResponseEntity.created(URI.create("/orders/" + saved.id())).body(saved);\n}\n\nrecord OrderRequest(@NotBlank String item, @NotNull Integer quantity) { }\n// 검증에 실패하면 컨트롤러 본문은 실행되지 않고 400', noauth: '// 스프링 시큐리티 설정 클래스의 @Bean 메서드만 보임 (클래스 선언, JWT 검증 설정, import는 생략)\n@Bean\nSecurityFilterChain filterChain(HttpSecurity http) throws Exception {\n    http.authorizeHttpRequests(a -> a.anyRequest().authenticated())\n        .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()));   // Bearer 토큰(JWT) 인증\n    return http.build();\n}\n// 인증 정보가 없는 요청은 컨트롤러에 닿기 전에 401 (WWW-Authenticate: Bearer)\n// 인증 방식을 하나도 설정하지 않으면 401이 아니라 403이 간다 (스프링 시큐리티 7.1.1 기준)', forbid: H + '@GetMapping("/orders/{id}")\nOrderDto get(@PathVariable long id, @AuthenticationPrincipal Member me) {\n    Order order = orderService.find(id);\n    if (!order.isOwnedBy(me)) throw new AccessDeniedException("남의 주문");   // 403\n    return OrderDto.of(order);\n}', missing: '// 서비스의 find 메서드와 컨트롤러의 예외 처리 메서드만 보임 (두 클래스의 선언, orderRepository 필드, import, 예시로 만든 Order·OrderNotFoundException의 선언은 생략)\nOrder find(long id) {\n    return orderRepository.findById(id)\n        .orElseThrow(() -> new OrderNotFoundException(id));\n}\n\n@ExceptionHandler(OrderNotFoundException.class)\n@ResponseStatus(HttpStatus.NOT_FOUND)             // 404\nMap<String, String> notFound(OrderNotFoundException e) {\n    return Map.of("message", "주문을 찾을 수 없습니다");\n}', moved: H + '@GetMapping("/order-list")\nResponseEntity<Void> old() {\n    return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)   // 301\n                         .location(URI.create("/orders")).build();\n}', error: H + '@GetMapping("/orders/{id}")\nOrderDto get(@PathVariable long id) {\n    return orderService.find(id);    // 안에서 NullPointerException 발생\n}\n// 처리하지 않은 예외는 500이 된다' }[c.sc];
+    return { get: H + '@GetMapping("/orders/{id}")\nOrderDto get(@PathVariable long id) {\n    return OrderDto.of(orderService.find(id));    // 200 OK + JSON 본문\n}', create: H + '@PostMapping("/orders")\nResponseEntity<OrderDto> create(@RequestBody @Valid OrderRequest req) {\n    OrderDto saved = orderService.create(req);\n    return ResponseEntity.created(URI.create("/orders/" + saved.id()))   // 201 + Location\n                         .body(saved);\n}', delete: H + '@DeleteMapping("/orders/{id}")\n@ResponseStatus(HttpStatus.NO_CONTENT)            // 204, 본문 없음\nvoid delete(@PathVariable long id) {\n    orderService.delete(id);\n}', bad: H + '@PostMapping("/orders")\nResponseEntity<OrderDto> create(@RequestBody @Valid OrderRequest req) {   // "새 주문 등록"과 같은 메서드\n    OrderDto saved = orderService.create(req);\n    return ResponseEntity.created(URI.create("/orders/" + saved.id())).body(saved);\n}\n\nrecord OrderRequest(@NotBlank String item, @NotNull Integer quantity) { }\n// 검증에 실패하면 컨트롤러 본문은 실행되지 않고 400\n// 본문은 스프링 부트의 기본 오류 JSON (어느 값이 틀렸는지 알리려면 예외 처리 메서드를 따로 둔다)', noauth: '// 스프링 시큐리티 설정 클래스의 @Bean 메서드만 보임 (클래스 선언, JWT 검증 설정, import는 생략)\n@Bean\nSecurityFilterChain filterChain(HttpSecurity http) throws Exception {\n    http.authorizeHttpRequests(a -> a.anyRequest().authenticated())\n        .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()));   // Bearer 토큰(JWT) 인증\n    return http.build();\n}\n// 인증 정보가 없는 요청은 컨트롤러에 닿기 전에 401 (WWW-Authenticate: Bearer)\n// 인증 방식을 하나도 설정하지 않으면 401이 아니라 403이 간다 (스프링 시큐리티 7.1.1 기준)', forbid: H + '@GetMapping("/orders/{id}")\nOrderDto get(@PathVariable long id, @AuthenticationPrincipal Jwt me) {      // Jwt: 스프링 시큐리티가 토큰을 검증해 만든 객체\n    Order order = orderService.find(id);\n    if (!order.isOwnedBy(me)) throw new AccessDeniedException("남의 주문");   // 403\n    return OrderDto.of(order);\n}', missing: '// 서비스의 find 메서드와 컨트롤러의 예외 처리 메서드만 보임 (두 클래스의 선언, orderRepository 필드, import, 예시로 만든 Order·OrderNotFoundException의 선언은 생략)\nOrder find(long id) {\n    return orderRepository.findById(id)\n        .orElseThrow(() -> new OrderNotFoundException(id));\n}\n\n@ExceptionHandler(OrderNotFoundException.class)\n@ResponseStatus(HttpStatus.NOT_FOUND)             // 404\nMap<String, String> notFound(OrderNotFoundException e) {\n    return Map.of("message", "주문을 찾을 수 없습니다");\n}', moved: H + '@GetMapping("/order-list")\nResponseEntity<Void> old() {\n    return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)   // 301\n                         .location(URI.create("/orders")).build();\n}', error: H + '@GetMapping("/orders/{id}")\nOrderDto get(@PathVariable long id) {\n    return OrderDto.of(orderService.find(id));    // find 안에서 NullPointerException 발생\n}\n// 처리하지 않은 예외는 500이 된다 (본문은 스프링 부트의 기본 오류 JSON)' }[c.sc];
   },
   label: function (c) { return { get: '조회', create: '등록', delete: '삭제', bad: '잘못된 입력', noauth: '로그인 안 함', forbid: '권한 없음', missing: '없는 주문', moved: '옮겨진 주소', error: '서버 예외' }[c.sc]; },
   columns: ['상태 코드', '분류', '고쳐야 하는 쪽', '받은 쪽이 할 일'],
@@ -28292,10 +28291,10 @@ Lab.register({
     push('그다음 줄들은 헤더입니다. "이름: 값" 형태로 요청에 대한 부가 정보를 싣습니다. Host는 어느 사이트로 가는 요청인지' + (K.req.join(' ').indexOf('Authorization') >= 0 ? ', Authorization은 누가 보내는지' : '') + (K.body ? ', Content-Type은 본문이 어떤 형식인지' : '') + ' 알려 줍니다.' + (K.req.join(' ').indexOf('Authorization') >= 0 ? '' : ' 이 요청에는 인증 정보(Authorization)가 없습니다.'), '', 'req');
     S.req.push(['빈 줄', '']); if (K.body) S.req.push(['본문', K.body]);
     push('헤더가 끝났다는 표시로 빈 줄이 하나 들어갑니다. ' + (K.body ? '그 뒤가 본문입니다. 서버에 보낼 데이터가 들어갑니다.' : '이 요청은 보낼 데이터가 없어 본문이 없습니다.') + ' 서버는 이 요청 하나만 보고 처리할 수 있어야 합니다. 앞서 보낸 요청을 기억하지 않기 때문입니다(무상태).', '', 'req');
-    S.res.push(['시작 줄', 'HTTP/1.1 ' + K.status]);
-    push('서버의 응답입니다. 첫 줄의 상태 코드는 ' + K.status + '입니다. 세 자리 숫자의 첫 자리가 큰 분류입니다: ' + group + '.', cls === '2' || cls === '3' ? 'good' : 'bad', 'res');
+    S.res.push(['시작 줄', 'HTTP/1.1 ' + code]);
+    push('서버의 응답입니다. 첫 줄(시작 줄)에 프로토콜 버전과 상태 코드 ' + code + '번이 적혀 있습니다. 표준이 이 코드에 붙인 이름은 ' + K.status.slice(4) + '입니다. 이 서버(스프링 부트의 내장 톰캣)는 시작 줄에 이름을 적지 않고 숫자만 보냅니다. 세 자리 숫자의 첫 자리가 큰 분류입니다: ' + group + '.', cls === '2' || cls === '3' ? 'good' : 'bad', 'res');
     K.hdr.forEach(function (h) { S.res.push(['헤더', h]); }); S.res.push(['빈 줄', '']); if (K.rbody) S.res.push(['본문', K.rbody]);
-    var why = { get: '요청한 주문을 찾아 본문에 담아 돌려줍니다.', create: '새 주문이 만들어졌습니다. Location 헤더가 새로 생긴 주문의 주소를 알려 줍니다. 200이 아니라 201을 쓰는 것은 "새로 생겼다"는 사실을 전하기 위해서입니다.', delete: '삭제에 성공했고 돌려줄 내용이 없습니다. 그래서 본문이 없는 204입니다.', bad: '필수 값 quantity가 빠졌습니다. 요청 자체가 규칙에 맞지 않으므로 400입니다. 서버는 일을 시작하지도 않았습니다.', noauth: '누가 보낸 요청인지 알 수 없습니다. "먼저 인증하라"는 뜻의 401입니다.', forbid: '누구인지는 확인됐지만 이 주문을 볼 권한이 없습니다. 403입니다.', missing: '주소 형식은 맞지만 그 번호의 주문이 없습니다. 404입니다.', moved: '이 주소는 영구히 /orders로 옮겨졌습니다. 브라우저는 Location 헤더의 주소로 자동으로 다시 요청합니다.', error: '요청에는 문제가 없었는데 서버 코드에서 처리하지 못한 예외가 났습니다. 500입니다. 내부 오류 내용은 본문에 그대로 내보내지 않습니다.' }[c.sc];
+    var why = { get: '요청한 주문을 찾아 본문에 담아 돌려줍니다.', create: '새 주문이 만들어졌습니다. Location 헤더가 새로 생긴 주문의 주소를 알려 줍니다. 200이 아니라 201을 쓰는 것은 "새로 생겼다"는 사실을 전하기 위해서입니다.', delete: '삭제에 성공했고 돌려줄 내용이 없습니다. 그래서 본문이 없는 204입니다.', bad: '필수 값 quantity가 빠졌습니다. 요청 자체가 규칙에 맞지 않으므로 400입니다. 서버는 일을 시작하지도 않았습니다. 본문은 스프링 부트가 기본으로 만드는 오류 JSON이고, 어느 값이 빠졌는지는 들어 있지 않습니다.', noauth: '누가 보낸 요청인지 알 수 없습니다. "먼저 인증하라"는 뜻의 401입니다. WWW-Authenticate 헤더는 Bearer 토큰으로 인증하라고 알려 줍니다. 본문은 없습니다.', forbid: '누구인지는 확인됐지만 이 주문을 볼 권한이 없습니다. 403입니다. 스프링 시큐리티가 본문 없이 응답하고, WWW-Authenticate 헤더에 권한이 모자란다는 뜻의 insufficient_scope를 적습니다.', missing: '주소 형식은 맞지만 그 번호의 주문이 없습니다. 404입니다.', moved: '이 주소는 영구히 /orders로 옮겨졌습니다. 브라우저는 Location 헤더의 주소로 자동으로 다시 요청합니다.', error: '요청에는 문제가 없었는데 서버 코드에서 처리하지 못한 예외가 났습니다. 500입니다. 본문은 스프링 부트가 기본으로 만드는 오류 JSON이고, 예외의 종류나 메시지는 들어 있지 않습니다.' }[c.sc];
     push(why, cls === '2' || cls === '3' ? 'good' : 'bad', 'res');
     sum.push('상태 코드의 첫 자리만 봐도 대응이 갈립니다. 4xx는 대부분 요청 쪽을 고쳐야 풀립니다(408, 429처럼 잠시 뒤 다시 보내면 되는 경우도 있습니다). 5xx는 서버 쪽 문제라서 잠시 뒤 다시 시도해 볼 수 있습니다. 모니터링에서도 4xx와 5xx를 따로 셉니다.');
     if (c.sc === 'noauth' || c.sc === 'forbid') sum.push('401은 "누구인지 모르겠다"(인증), 403은 "누구인지는 알지만 안 된다"(인가)입니다. 이름과 달리 401 Unauthorized가 인증 실패를 뜻합니다.');
@@ -28317,7 +28316,7 @@ Lab.register({
     P.size(680, 300);
     P.region('rq', 16, 16, 320, 220, '요청: 브라우저 → 서버');
     P.region('rs', 344, 16, 320, 220, '응답: 서버 → 브라우저');
-    function lines(pre, x, arr) { arr.forEach(function (ln, i) { P.box(pre + i, x + 6, 50 + i * 30, 308, 26, { cls: kind[ln[0]] || 'plain', sub: ln[1] || '(빈 줄: 헤더가 끝났다는 표시)', mono: !!ln[1] }); }); }
+    function lines(pre, x, arr) { arr.forEach(function (ln, i) { P.box(pre + i, x + 6, 50 + i * 30, 308, 26, { cls: kind[ln[0]] || 'plain', sub: P.fit(ln[1], 294) || '(빈 줄: 헤더가 끝났다는 표시)', mono: !!ln[1] }); }); }
     lines('q', 16, s.req); lines('r', 344, s.res);
     if (!s.req.length) P.text('hint', 172, 130, '실행을 누르면 한 부분씩 쌓입니다', { cls: 'mut', anchor: 'middle' });
     if (s.res.length) P.arrow('go', 'rq:r', 'rs:l');
@@ -28325,7 +28324,7 @@ Lab.register({
     P.box('st', 16, 250, 648, 34, { cls: !done ? 'ghost' : /^[23]/.test(code) ? 'good' : 'bad', title: done ? '상태 코드 ' + code : '상태 코드', right: done ? sim.row[1] : '아직 응답 전' });
     P.note('노란 줄이 시작 줄, 흰 줄이 헤더, 점선이 빈 줄, 초록 줄이 본문입니다.');
   },
-  assume: '메시지의 구조(시작 줄, 헤더, 빈 줄, 본문)는 실제 HTTP 서버와 소켓으로 주고받은 원문에서 확인한 모양 그대로이며, 화면에서는 주요 헤더만 남겼습니다. 상황별 상태 코드는 HTTP 표준(RFC 9110)의 정의와 REST API에서 널리 쓰는 관례를 따랐습니다. 남의 자원에 대한 요청에 403 대신 404를 주어 자원의 존재를 숨기는 설계도 있습니다.',
+  assume: '아홉 상황 모두 화면의 코드(컨트롤러 메서드와 시큐리티 설정)를 가진 실제 서버에 화면의 요청 글을 소켓으로 그대로 보내, 돌아온 글의 시작 줄, 화면에 보인 헤더, 본문이 모형과 같은 것을 확인했습니다. 서버는 스프링 부트 4.1.1(내장 톰캣 11.0.24, 스프링 시큐리티 7.1.1, JDK 21)입니다. 요청의 "Bearer eyJ…" 자리에는 시험용 키로 서명한 실제 JWT(회원 7)를 넣었고, 본문이 있는 요청에는 Content-Length를, 모든 요청에 Connection: close를 더했습니다. 화면에서는 주요 헤더만 남겼습니다. 실제 응답에는 Date, Content-Length 또는 Transfer-Encoding, 스프링 시큐리티가 붙이는 Cache-Control과 X-Content-Type-Options 같은 헤더가 더 있고, 401 응답에는 JSESSIONID 쿠키도 있었습니다. 줄임표(…)는 값의 뒷부분을 생략한 표시이고, 오류 본문의 timestamp 값은 응답할 때마다 달라서 "(응답한 시각)"으로 적었습니다. 톰캣은 시작 줄에 상태 코드의 이름(OK, Not Found 등)을 적지 않고 "HTTP/1.1 200 "처럼 숫자만 보냅니다. 결과 표의 이름은 HTTP 표준(RFC 9110 15절)이 붙인 이름이고, nginx처럼 이름을 함께 적어 보내는 서버도 있습니다. 400과 500의 본문은 스프링 부트의 기본 오류 응답이고, 401과 403의 헤더는 스프링 시큐리티의 Bearer 토큰 처리가 만든 것이라 버전과 설정에 따라 다릅니다. Order, OrderDto, OrderRequest, OrderNotFoundException, orderService, orderRepository는 예시로 만든 것이고 나머지 애너테이션과 클래스는 스프링과 Bean Validation의 것입니다. 상황마다 어떤 상태 코드를 쓸지는 HTTP 표준의 정의와 REST API에서 널리 쓰는 관례를 따랐습니다. 남의 자원에 대한 요청에 403 대신 404를 주어 자원의 존재를 숨기는 설계도 있습니다.',
 });
 
 Lab.register({
@@ -28416,7 +28415,7 @@ Lab.register({
     P.size(680, end + 76);
     P.note('초록 화살표는 쿠키가 붙어 간 요청, 빨간 화살표는 쿠키 없이 가서 서버가 누구인지 모르는 요청입니다. 맨 아래 document.cookie 줄은 초록이 안 읽힘(안전), 빨강이 읽힘(위험)입니다.');
   },
-  assume: 'Path에 따라 붙는 경로, HttpOnly 쿠키가 document.cookie에 보이지 않는 것, Max-Age가 지난 쿠키가 사라지는 것, 호스트가 다른 주소로는 쿠키가 가지 않는 것은 실제 브라우저와 시험용 서버로 확인한 결과와 같습니다. 브라우저를 닫을 때 세션 쿠키가 지워지는 것은 표준 동작을 따른 것이며 직접 실행해 확인하지는 않았습니다. "이전 탭 복원" 기능을 켠 브라우저는 세션 쿠키를 되살리기도 합니다. Secure와 SameSite, Domain 속성은 이 실습에서 다루지 않았습니다.',
+  assume: '모든 설정 조합을 이 컴퓨터의 Chrome 158(창 없이 실행)과 시험용 서버로 실행해, /orders와 /shop/cart 요청에 Cookie 헤더가 붙었는지, 다른 호스트(other.example)로 간 요청에 붙었는지, 페이지의 document.cookie에 값이 보였는지가 모형과 같은 것을 확인했습니다. 서버가 내려 준 Set-Cookie 값은 화면의 코드(스프링 프레임워크 7.0.9의 ResponseCookie)가 실제로 만든 글이고, Max-Age를 주면 Expires가 함께 붙는 것도 그 출력에서 확인했습니다. 시험용 서버는 Node.js로 만들었고, Chrome이 shop.example과 other.example이라는 이름을 이 컴퓨터의 시험용 서버로 보내게 해서 실행했습니다. "브라우저를 닫았다가 다시 열고"는 Chrome을 정상 종료한 뒤 같은 사용자 데이터 폴더로 다시 켠 것이고, 새 프로필의 기본 시작 설정(새 탭 페이지 열기)에서 본 결과입니다. 이때 수명을 지정하지 않은 쿠키는 사라졌고 Max-Age=3600인 쿠키는 남았습니다. 지난 세션을 복원하며 다시 켜면(설정의 "중단한 위치에서 계속하기"와 같은 시작 방식. 여기서는 --restore-last-session 옵션으로 실행) 수명을 지정하지 않은 쿠키도 남아 있었습니다. 다른 브라우저에서는 확인하지 않았습니다. Secure와 SameSite, Domain 속성은 이 실습에서 다루지 않았습니다.',
 });
 
 Lab.register({
@@ -34878,13 +34877,13 @@ Lab.verify({
 
   gc: ['run', 'JDK 21 Serial GC의 GC 로그와 324가지 조합을 모두 대조'],
   proxy: ['run', '스프링 7.0.9에서 열 가지 조합을 실행해 대조'],
-  httpver: ['part', 'HTTP/1.1·2는 브라우저로 확인, HTTP/3와 유실은 재현 못 함'],
+  httpver: ['part', 'nginx 1.27과 크로미움으로 연결 수·줄 서기·연결 수립 왕복을 실행해 대조, HTTP/3도 실제로 실행. 유실은 파일 6개에서만 확인, 시간은 가정한 값'],
   pwhash: ['run', 'JDK 21과 스프링 시큐리티 7.1.1에서 열두 가지 조합을 실행해 대조(시간은 실제로 잰 값)'],
-  journey: ['part', 'curl로 순서와 연결 재사용 확인, 프록시 뒤 구간은 미확인'],
+  journey: ['run', 'nginx 1.27·스프링 부트 4.1.1·MySQL·dnsmasq와 curl로 열여섯 조합의 단계와 왕복 횟수를 실행해 대조(브라우저 역할은 curl, CDN은 nginx proxy_cache)'],
   webattack: ['part', '세 공격의 일부를 SQLite, 브라우저, 스프링 시큐리티 서버로 확인'],
-  httpmsg: ['part', '메시지 구조는 실제 원문과 대조, 상태 코드는 표준 기준'],
+  httpmsg: ['run', '화면의 코드를 가진 스프링 부트 4.1.1(톰캣 11, 스프링 시큐리티 7.1.1) 서버에 아홉 상황의 요청 글을 소켓으로 보내 응답 원문과 대조'],
   ctx: ['run', '리눅스에서 JDK 21로 54가지 조합을 실제로 잰 값'],
-  cookie: ['part', '브라우저와 시험 서버로 확인(브라우저 종료 시 삭제는 미확인)'],
+  cookie: ['run', 'Chrome 158(창 없이)과 시험 서버로 모든 조합을 실행해 대조. 브라우저를 끝냈다 같은 프로필로 다시 켜는 조합 포함(기본 시작 설정)'],
   paging: ['run', 'MySQL 8.4에서 예순 가지 조합을 실행해 대조 (읽은 행은 Handler_read 값)'],
 
   nplus1: ['run', 'Hibernate 7.4.5와 H2에서 112가지 조합의 SQL 수를 대조'],
@@ -34962,7 +34961,7 @@ Lab.verify({ cascade: ['run', 'Hibernate 7.4.5와 H2에서 스물네 가지 조�
 
 Lab.verify({ casting: ['run', 'JDK 21에서 열여덟 가지 코드를 실행해 대조 (컴파일 오류 한 가지 포함)'] });
 
-Lab.verify({ cdn: ['part', '오리진과 직접 만든 캐싱 서버(엣지 역할)를 127.0.0.1에 띄워 열여섯 가지 조합을 실행해 대조. 실제 CDN 서비스로는 확인하지 않음'] });
+Lab.verify({ cdn: ['run', '엣지 자리에 nginx 1.27.5의 proxy_cache를 놓고 열여섯 가지 조합을 실제 시간(80초)으로 실행해 대조. 상용 CDN이 아니라 nginx로 확인'] });
 
 Lab.verify({ chkex: ['run', 'JDK 21에서 스물네 가지 조합을 실제로 컴파일하고 실행해 대조'] });
 

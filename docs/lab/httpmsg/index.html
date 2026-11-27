@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=6637e6cb7c">
+<link rel="stylesheet" href="../../app.css?v=e0005e78e5">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 브라우저, 앱, 서버를 서로 다른 사람이 만들어도 대화가 되려면 묻고 답하는 모양이 미리 정해져 있어야 한다. HTTP 메시지는 첫 줄, 헤더, 본문의 형식과 메서드, 상태 코드의 뜻을 정해 두어서, 본문을 읽지 않고도 성공했는지, 다른 주소로 가야 하는지, 잠시 뒤 다시 시도할지를 어느 프로그램이든 같은 방식으로 판단하게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — 스프링 컨트롤러가 돌려주는 ResponseEntity의 상태 코드와 헤더가 그대로 응답 메시지가 된다. REST API를 설계할 때 생성은 201, 입력 오류는 400, 권한 없음은 403처럼 결과에 맞는 상태 코드를 고르고, 문제가 생기면 브라우저 개발자 도구의 Network 탭이나 curl -v로 실제로 오간 메시지를 읽어 원인을 찾는다.</p>
 <p>브라우저와 서버가 주고받는 HTTP 메시지는 HTTP/1.1에서는 정해진 모양의 글자입니다(HTTP/2와 HTTP/3은 같은 내용을 이진 형식으로 나눠 보냅니다). 요청에는 &quot;무엇을(주소) 어떻게(메서드)&quot;가, 응답에는 &quot;어떻게 됐는지(상태 코드)&quot;가 첫 줄에 적힙니다.</p>
-<p>일부만 실행으로 확인 · 메시지 구조는 실제 원문과 대조, 상태 코드는 표준 기준</p>
+<p>실행으로 대조 · 화면의 코드를 가진 스프링 부트 4.1.1(톰캣 11, 스프링 시큐리티 7.1.1) 서버에 아홉 상황의 요청 글을 소켓으로 보내 응답 원문과 대조</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>HTTP와 무상태(Stateless)</dt>
@@ -68,7 +68,7 @@
 <li>요청의 첫 줄(시작 줄)입니다. 메서드 GET, 대상 경로 /orders/1, 프로토콜 버전 순서입니다. 메서드는 &quot;무엇을 하려는지&quot;, 경로는 &quot;무엇에 대해서인지&quot;를 나타냅니다.</li>
 <li>그다음 줄들은 헤더입니다. &quot;이름: 값&quot; 형태로 요청에 대한 부가 정보를 싣습니다. Host는 어느 사이트로 가는 요청인지, Authorization은 누가 보내는지 알려 줍니다.</li>
 <li>헤더가 끝났다는 표시로 빈 줄이 하나 들어갑니다. 이 요청은 보낼 데이터가 없어 본문이 없습니다. 서버는 이 요청 하나만 보고 처리할 수 있어야 합니다. 앞서 보낸 요청을 기억하지 않기 때문입니다(무상태).</li>
-<li>서버의 응답입니다. 첫 줄의 상태 코드는 200 OK입니다. 세 자리 숫자의 첫 자리가 큰 분류입니다: 2xx 성공.</li>
+<li>서버의 응답입니다. 첫 줄(시작 줄)에 프로토콜 버전과 상태 코드 200번이 적혀 있습니다. 표준이 이 코드에 붙인 이름은 OK입니다. 이 서버(스프링 부트의 내장 톰캣)는 시작 줄에 이름을 적지 않고 숫자만 보냅니다. 세 자리 숫자의 첫 자리가 큰 분류입니다: 2xx 성공.</li>
 <li>요청한 주문을 찾아 본문에 담아 돌려줍니다.</li>
 </ol>
 <h3>실행 결과</h3>
@@ -80,10 +80,10 @@
 <pre>// 컨트롤러 메서드만 보임 (클래스·필드 선언, import, 예시로 만든 타입의 선언은 생략)
 @GetMapping(&quot;/orders/{id}&quot;)
 OrderDto get(@PathVariable long id) {
-    return orderService.find(id);                 // 200 OK + JSON 본문
+    return OrderDto.of(orderService.find(id));    // 200 OK + JSON 본문
 }</pre>
 <h2>이 모형의 전제</h2>
-<p>메시지의 구조(시작 줄, 헤더, 빈 줄, 본문)는 실제 HTTP 서버와 소켓으로 주고받은 원문에서 확인한 모양 그대로이며, 화면에서는 주요 헤더만 남겼습니다. 상황별 상태 코드는 HTTP 표준(RFC 9110)의 정의와 REST API에서 널리 쓰는 관례를 따랐습니다. 남의 자원에 대한 요청에 403 대신 404를 주어 자원의 존재를 숨기는 설계도 있습니다.</p>
+<p>아홉 상황 모두 화면의 코드(컨트롤러 메서드와 시큐리티 설정)를 가진 실제 서버에 화면의 요청 글을 소켓으로 그대로 보내, 돌아온 글의 시작 줄, 화면에 보인 헤더, 본문이 모형과 같은 것을 확인했습니다. 서버는 스프링 부트 4.1.1(내장 톰캣 11.0.24, 스프링 시큐리티 7.1.1, JDK 21)입니다. 요청의 &quot;Bearer eyJ…&quot; 자리에는 시험용 키로 서명한 실제 JWT(회원 7)를 넣었고, 본문이 있는 요청에는 Content-Length를, 모든 요청에 Connection: close를 더했습니다. 화면에서는 주요 헤더만 남겼습니다. 실제 응답에는 Date, Content-Length 또는 Transfer-Encoding, 스프링 시큐리티가 붙이는 Cache-Control과 X-Content-Type-Options 같은 헤더가 더 있고, 401 응답에는 JSESSIONID 쿠키도 있었습니다. 줄임표(…)는 값의 뒷부분을 생략한 표시이고, 오류 본문의 timestamp 값은 응답할 때마다 달라서 &quot;(응답한 시각)&quot;으로 적었습니다. 톰캣은 시작 줄에 상태 코드의 이름(OK, Not Found 등)을 적지 않고 &quot;HTTP/1.1 200 &quot;처럼 숫자만 보냅니다. 결과 표의 이름은 HTTP 표준(RFC 9110 15절)이 붙인 이름이고, nginx처럼 이름을 함께 적어 보내는 서버도 있습니다. 400과 500의 본문은 스프링 부트의 기본 오류 응답이고, 401과 403의 헤더는 스프링 시큐리티의 Bearer 토큰 처리가 만든 것이라 버전과 설정에 따라 다릅니다. Order, OrderDto, OrderRequest, OrderNotFoundException, orderService, orderRepository는 예시로 만든 것이고 나머지 애너테이션과 클래스는 스프링과 Bean Validation의 것입니다. 상황마다 어떤 상태 코드를 쓸지는 HTTP 표준의 정의와 REST API에서 널리 쓰는 관례를 따랐습니다. 남의 자원에 대한 요청에 403 대신 404를 주어 자원의 존재를 숨기는 설계도 있습니다.</p>
 <p>앞 실습: <a href="../../lab/congestion/">흐름 제어와 혼잡 제어</a> · 다음 실습: <a href="../../lab/httpver/">HTTP/1.1, 2, 3</a></p>
   </div>
 
@@ -176,6 +176,6 @@ OrderDto get(@PathVariable long id) {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=6637e6cb7c"></script>
+<script src="../../app.js?v=e0005e78e5"></script>
 </body>
 </html>

@@ -1,1 +1,1 @@
-Lab.verify({ httpver: ['part', 'HTTP/1.1 and 2 were checked with a browser; HTTP/3 and packet loss could not be reproduced'] });
+Lab.verify({ httpver: ['part', 'The number of connections, the queuing, and the round trips of connection setup were run and checked with nginx 1.27 and Chromium, and HTTP/3 was really run. Packet loss was confirmed only with 6 files, and the times are assumed values'] });

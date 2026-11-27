@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=4c16fc266a">
+<link rel="stylesheet" href="../../app.css?v=4a01007820">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — Without cookies, to keep a login state you would have to attach an identifier to every link's address or to a hidden field in every form, and a value attached to an address leaks when the link is shared or saved in a history. A cookie sends this value in a request header instead of the address and has the browser attach it automatically, so the side that builds the pages does not have to handle the value for each link.</p>
 <p><b>Where it's used today</b> — It is mainly used to send the session ID after login (such as the JSESSIONID cookie of Tomcat) to tell the server that the requests come from the same user, and it is also used to remember settings such as the language. Login cookies get HttpOnly, Secure, and SameSite, which prevent or reduce reading by scripts, sending over plain HTTP, and being sent along with requests from other sites. Mobile apps sometimes send a token in the Authorization header instead of using cookies.</p>
 <p>HTTP does not link one request to the next. The server cannot tell whether an earlier request came from the same browser. So when a login succeeds, the server sends a small value (a cookie) in the response, and the browser stores it and attaches it automatically to every request that goes to the same site.</p>
-<p>Partly checked against real execution · Checked with a browser and a test server (deletion when the browser is closed was not verified)</p>
+<p>Checked against real execution · Ran every combination with Chrome 158 (without a window) and a test server, and checked, including the combinations that shut the browser down and start it again with the same profile (default startup setting)</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Cookie</dt>
@@ -90,7 +90,7 @@ ResponseEntity&lt;Void&gt; login(@RequestBody LoginRequest req) {
 }
 // Response header: Set-Cookie: sid=abc123; Path=/; HttpOnly</pre>
 <h2>Assumptions of this model</h2>
-<p>The paths that a cookie is attached to according to Path, the fact that an HttpOnly cookie is not visible in document.cookie, the disappearance of a cookie after its Max-Age has passed, and the fact that a cookie is not sent to an address on a different host are the same as the results checked with a real browser and a test server. That a session cookie is deleted when the browser is closed follows the standard behavior, and it was not checked by running it. A browser with the &quot;restore previous tabs&quot; feature turned on may bring session cookies back. The Secure, SameSite, and Domain attributes are not covered in this lab.</p>
+<p>All combinations of the settings were run with Chrome 158 on this computer (run without a window) and a test server, and it was confirmed that whether a Cookie header was attached to the /orders and /shop/cart requests, whether it was attached to a request to a different host (other.example), and whether the value was visible in document.cookie on the page all match the model. The Set-Cookie value that the server sent is the text that the code on the screen (ResponseCookie of Spring Framework 7.0.9) really produces, and that Expires is added together with Max-Age was also confirmed in that output. The test server was built with Node.js, and Chrome was made to send the names shop.example and other.example to the test server on this computer. &quot;Closing the browser and opening it again&quot; means that Chrome was shut down normally and then started again with the same user data directory, and the result was observed with the default startup setting of a new profile (Open the New Tab page). In that case, the cookie with no lifetime set was gone and the cookie with Max-Age=3600 remained. When Chrome was started again while restoring the last session (the same way of starting as the &quot;Continue where you left off&quot; setting; here it was run with the --restore-last-session option), the cookie with no lifetime set also remained. Other browsers were not checked. The Secure, SameSite, and Domain attributes are not covered in this lab.</p>
 <p>Previous lab: <a href="../../lab/httpver/">HTTP/1.1, 2, 3</a> · Next lab: <a href="../../lab/etag/">HTTP caching and ETag</a></p>
   </div>
 
@@ -183,6 +183,6 @@ ResponseEntity&lt;Void&gt; login(@RequestBody LoginRequest req) {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=4c16fc266a"></script>
+<script src="../../app.js?v=4a01007820"></script>
 </body>
 </html>

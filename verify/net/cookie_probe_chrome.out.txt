@@ -1,0 +1,42 @@
+# Chrome/158.0.8127.37 (--headless=new, 조합마다 새 사용자 데이터 폴더, Browser.close로 정상 종료 뒤 같은 폴더로 다시 켬) · node v24.18.0 · Set-Cookie 값은 spring framework 7.0.9 ResponseCookie | java 21.0.12.1
+false|/|true|session|now => setCookie=|orders=401,|cart=401,|other=|js=|sinceLogin=241
+true|/|false|session|now => setCookie=sid=abc123; Path=/|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=91
+true|/|false|session|wait => setCookie=sid=abc123; Path=/|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=10138
+true|/|false|session|restart => setCookie=sid=abc123; Path=/|orders=401,|cart=401,|other=|js=|sinceLogin=16338
+true|/|false|hour|now => setCookie=sid=abc123; Path=/; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:44:30 GMT|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=63
+true|/|false|hour|wait => setCookie=sid=abc123; Path=/; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:44:33 GMT|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=10174
+true|/|false|hour|restart => setCookie=sid=abc123; Path=/; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:44:33 GMT|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=18296
+true|/|false|short|now => setCookie=sid=abc123; Path=/; Max-Age=3; Expires=Fri, 27 Nov 2026 12:44:43 GMT|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=74
+true|/|false|short|wait => setCookie=sid=abc123; Path=/; Max-Age=3; Expires=Fri, 27 Nov 2026 12:44:46 GMT|orders=401,|cart=401,|other=|js=|sinceLogin=10437
+true|/|false|short|restart => setCookie=sid=abc123; Path=/; Max-Age=3; Expires=Fri, 27 Nov 2026 12:44:49 GMT|orders=401,|cart=401,|other=|js=|sinceLogin=20759
+true|/|true|session|now => setCookie=sid=abc123; Path=/; HttpOnly|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=|sinceLogin=66
+true|/|true|session|wait => setCookie=sid=abc123; Path=/; HttpOnly|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=|sinceLogin=10100
+true|/|true|session|restart => setCookie=sid=abc123; Path=/; HttpOnly|orders=401,|cart=401,|other=|js=|sinceLogin=14020
+true|/|true|hour|now => setCookie=sid=abc123; Path=/; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:45:10 GMT; HttpOnly|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=|sinceLogin=70
+true|/|true|hour|wait => setCookie=sid=abc123; Path=/; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:45:13 GMT; HttpOnly|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=|sinceLogin=10120
+true|/|true|hour|restart => setCookie=sid=abc123; Path=/; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:45:14 GMT; HttpOnly|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=|sinceLogin=17396
+true|/|true|short|now => setCookie=sid=abc123; Path=/; Max-Age=3; Expires=Fri, 27 Nov 2026 12:45:22 GMT; HttpOnly|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=|sinceLogin=66
+true|/|true|short|wait => setCookie=sid=abc123; Path=/; Max-Age=3; Expires=Fri, 27 Nov 2026 12:45:25 GMT; HttpOnly|orders=401,|cart=401,|other=|js=|sinceLogin=10122
+true|/|true|short|restart => setCookie=sid=abc123; Path=/; Max-Age=3; Expires=Fri, 27 Nov 2026 12:45:26 GMT; HttpOnly|orders=401,|cart=401,|other=|js=|sinceLogin=19504
+true|/shop|false|session|now => setCookie=sid=abc123; Path=/shop|orders=401,|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=144
+true|/shop|false|session|wait => setCookie=sid=abc123; Path=/shop|orders=401,|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=10070
+true|/shop|false|session|restart => setCookie=sid=abc123; Path=/shop|orders=401,|cart=401,|other=|js=|sinceLogin=17479
+true|/shop|false|hour|now => setCookie=sid=abc123; Path=/shop; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:45:36 GMT|orders=401,|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=107
+true|/shop|false|hour|wait => setCookie=sid=abc123; Path=/shop; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:45:44 GMT|orders=401,|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=10112
+true|/shop|false|hour|restart => setCookie=sid=abc123; Path=/shop; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:45:45 GMT|orders=401,|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=14896
+true|/shop|false|short|now => setCookie=sid=abc123; Path=/shop; Max-Age=3; Expires=Fri, 27 Nov 2026 12:45:49 GMT|orders=401,|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=292
+true|/shop|false|short|wait => setCookie=sid=abc123; Path=/shop; Max-Age=3; Expires=Fri, 27 Nov 2026 12:45:56 GMT|orders=401,|cart=401,|other=|js=|sinceLogin=10106
+true|/shop|false|short|restart => setCookie=sid=abc123; Path=/shop; Max-Age=3; Expires=Fri, 27 Nov 2026 12:46:02 GMT|orders=401,|cart=401,|other=|js=|sinceLogin=20220
+true|/shop|true|session|now => setCookie=sid=abc123; Path=/shop; HttpOnly|orders=401,|cart=200,sid=abc123|other=|js=|sinceLogin=76
+true|/shop|true|session|wait => setCookie=sid=abc123; Path=/shop; HttpOnly|orders=401,|cart=200,sid=abc123|other=|js=|sinceLogin=10084
+true|/shop|true|session|restart => setCookie=sid=abc123; Path=/shop; HttpOnly|orders=401,|cart=401,|other=|js=|sinceLogin=15309
+true|/shop|true|hour|now => setCookie=sid=abc123; Path=/shop; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:46:17 GMT; HttpOnly|orders=401,|cart=200,sid=abc123|other=|js=|sinceLogin=109
+true|/shop|true|hour|wait => setCookie=sid=abc123; Path=/shop; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:46:20 GMT; HttpOnly|orders=401,|cart=200,sid=abc123|other=|js=|sinceLogin=10126
+true|/shop|true|hour|restart => setCookie=sid=abc123; Path=/shop; Max-Age=3600; Expires=Fri, 27 Nov 2026 13:46:21 GMT; HttpOnly|orders=401,|cart=200,sid=abc123|other=|js=|sinceLogin=22990
+true|/shop|true|short|now => setCookie=sid=abc123; Path=/shop; Max-Age=3; Expires=Fri, 27 Nov 2026 12:46:30 GMT; HttpOnly|orders=401,|cart=200,sid=abc123|other=|js=|sinceLogin=81
+true|/shop|true|short|wait => setCookie=sid=abc123; Path=/shop; Max-Age=3; Expires=Fri, 27 Nov 2026 12:46:30 GMT; HttpOnly|orders=401,|cart=401,|other=|js=|sinceLogin=10233
+true|/shop|true|short|restart => setCookie=sid=abc123; Path=/shop; Max-Age=3; Expires=Fri, 27 Nov 2026 12:46:33 GMT; HttpOnly|orders=401,|cart=401,|other=|js=|sinceLogin=15924
+restore|true|/|false|session|restart => setCookie=sid=abc123; Path=/|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=16667|다시 켤 때 --restore-last-session
+restore|true|/|true|session|restart => setCookie=sid=abc123; Path=/; HttpOnly|orders=200,sid=abc123|cart=200,sid=abc123|other=|js=|sinceLogin=18926|다시 켤 때 --restore-last-session
+restore|true|/shop|false|session|restart => setCookie=sid=abc123; Path=/shop|orders=401,|cart=200,sid=abc123|other=|js=sid=abc123|sinceLogin=14454|다시 켤 때 --restore-last-session
+restore|true|/shop|true|session|restart => setCookie=sid=abc123; Path=/shop; HttpOnly|orders=401,|cart=200,sid=abc123|other=|js=|sinceLogin=13779|다시 켤 때 --restore-last-session

@@ -1,1 +1,1 @@
-Lab.verify({ cdn: ['part', 'Ran 16 combinations with an origin server and a self-built caching server (acting as the edge) started on 127.0.0.1, and checked. Not checked against a real CDN service'] });
+Lab.verify({ cdn: ['run', 'Ran all 16 combinations in real time (80 seconds) with the proxy_cache of nginx 1.27.5 in the place of the edge, and checked. Checked with nginx, not a commercial CDN'] });
