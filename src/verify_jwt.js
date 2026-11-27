@@ -1,1 +1,1 @@
-Lab.verify({ jwt: ['part', '토큰과 서명 값은 JDK 21의 Mac과 Node.js 24의 crypto로 실제로 계산해 대조했고, "속에서 하는 일" 코드는 JDK 21에서 그대로 실행해 대조. NimbusJwtDecoder는 이 환경에 없어 실행하지 않았고, 판단 순서와 예외 이름·메시지(60초 만료 여유 포함)는 Spring Security 7.1.1과 nimbus-jose-jwt 10.9.1 소스와 대조, 표준 코드는 시그니처 대역과 함께 컴파일만 확인'] });
+Lab.verify({ jwt: ['run', '스물네 가지 조합을 실제 NimbusJwtDecoder(Spring Security 7.1.1, nimbus-jose-jwt 10.9.1)로 decode해 결과와 예외 이름·메시지, 60초 만료 여유를 대조하고, 같은 디코더를 단 스프링 부트 4.1.1 리소스 서버의 200·401 응답도 대조. 검증 시각은 JwtTimestampValidator의 시계를 고정한 실행과 시스템 시계 실행 두 가지로 확인했고, "속에서 하는 일" 코드는 JDK 21에서 그대로 실행'] });

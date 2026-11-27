@@ -19,7 +19,7 @@ Lab.register({
     { t: 'alg를 none으로 바꾼 토큰', q: '머리말의 alg를 none으로 바꾸고 서명을 비운 토큰을 decode하면', d: '디코더는 서명 없는 토큰을 받지 않습니다.', v: { tok: 'none', time: 'before', view: 'std' } },
     { t: '디코더가 속에서 하는 일', q: 'decode는 서명이 맞는지를 어떻게 알아내나', d: '서명을 JDK의 Mac으로 직접 다시 계산해 비교해 봅니다.', v: { tok: 'payload', time: 'before', view: 'inside' } },
   ],
-  // 실제로 계산한 값 (verify/plain/JwtProbe.java와 verify/net/jwt_probe.js가 같은 값을 낸다)
+  // 실제로 계산한 값 (verify/spring/src/JwtDecoderProbe.java와 verify/net/jwt_probe.js가 같은 값을 낸다)
   V: {
     hHs: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9', hNone: 'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0',
     pUser: 'eyJzdWIiOiI3Iiwicm9sZSI6IlVTRVIiLCJleHAiOjE3NjcyMjU2MDB9', pAdmin: 'eyJzdWIiOiI3Iiwicm9sZSI6IkFETUlOIiwiZXhwIjoxNzY3MjI1NjAwfQ',
@@ -27,7 +27,7 @@ Lab.register({
     jHs: '{"alg":"HS256","typ":"JWT"}', jNone: '{"alg":"none","typ":"JWT"}', jUser: '{"sub":"7","role":"USER","exp":1767225600}', jAdmin: '{"sub":"7","role":"ADMIN","exp":1767225600}',
     exp: 1767225600, now: { before: 1767225000, grace: 1767225630, after: 1767225900 },
     nowText: { before: '2025-12-31 23:50:00 UTC', grace: '2026-01-01 00:00:30 UTC', after: '2026-01-01 00:05:00 UTC' },
-    // NimbusJwtDecoder(Spring Security 7.1.1)가 던지는 예외의 메시지 (소스에서 옮김, verify/plain/jwt_probe_std.out.txt)
+    // NimbusJwtDecoder(Spring Security 7.1.1)가 던지는 예외의 메시지 (실제 실행에서 나온 글, verify/spring/jwt_decoder_probe.out.txt)
     msgSig: 'An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature',
     msgNone: 'Unsupported algorithm of none',
     msgExp: 'An error occurred while attempting to decode the Jwt: Jwt expired at 2026-01-01T00:00:00Z',
@@ -166,5 +166,5 @@ Lab.register({
     P.box('res', 16, 292, 648, 38, { cls: (s.res === 'accept' ? 'good' : s.res === 'reject' ? 'plain' : 'ghost') + cur(n === tot && n > 0), title: std ? 'decode의 결과' : 'check의 결과', right: s.res === 'accept' ? (std ? 'Jwt를 돌려줌 · 회원 7, role ' + T.role : 'true') : s.res === 'reject' ? (std ? sim.row[3].replace(/ \(.*$/, '') + '을 던짐' : 'false') : '검증 중' });
     P.note('위의 세 줄이 토큰의 세 부분입니다. 아래의 세 확인을 차례로 모두 지나야 서버가 내용을 믿습니다. 빨간 칸은 그 자리에서 거절된 곳이고, 노란 칸은 눈여겨볼 곳(고친 내용, 60초 여유 덕에 통과한 만료 확인)입니다.');
   },
-  assume: '화면의 토큰 글자와 서명 값은 검증 실행에서 JDK 21의 javax.crypto.Mac(HmacSHA256)과 Node.js 24의 crypto로 각각 실제로 만들어 같은 값이 나오는 것을 확인했습니다. 검증 실행 환경에는 spring-security-oauth2-jose와 nimbus-jose-jwt가 없어서 NimbusJwtDecoder 자체는 실행하지 않았습니다. 대신 decode가 거치는 순서와 예외 이름, 메시지를 공식 소스(Spring Security 7.1.1의 NimbusJwtDecoder, JwtValidators, JwtTimestampValidator와 그것이 쓰는 nimbus-jose-jwt 10.9.1의 JWTParser, PlainJWT, DefaultJWTProcessor)에서 옮기고, 서명이 맞는지는 Mac으로 실제로 계산해 열두 가지 경우의 결과를 냈습니다. 만료 여유는 소스의 조건(지금에서 60초를 뺀 시각이 exp보다 뒤이면 거절) 그대로 계산해, exp에서 60초 뒤까지는 통과하고 61초 뒤부터 거절되는 것을 확인했습니다. JwtTimestampValidator는 시스템 시계로 재므로, 화면의 검증 시각은 이 실습에서 정한 값입니다(setClock으로 고정할 수 있음). 화면의 표준 코드는 공식 시그니처만 옮긴 대역과 함께 javac로 컴파일되는 것을 확인했고, "속에서 하는 일" 코드는 JDK 21에서 그대로 실행해 화면의 판단과 같은 결과가 나오는 것을 확인했습니다. 근거가 된 표준은 다음과 같습니다. 세 부분을 점으로 잇는 모양과 base64url 표기는 RFC 7515 3절과 2절, 서명을 계산하는 대상이 "첫째 부분.둘째 부분"이라는 것은 RFC 7515 5.1절, exp의 뜻과 시계 오차 여유를 둘 수 있다는 것은 RFC 7519 4.1.4절, alg가 none이고 서명이 빈 토큰의 모양은 RFC 7519 6.1절, 받을 알고리즘을 서버가 정해 두라는 권고는 RFC 8725 3.1절입니다. 실제 서버는 iss, aud 같은 다른 클레임도 함께 확인하도록 검증기를 더하기도 합니다. 화면의 키와 토큰은 이 실습을 위해 만든 값입니다. 공개키 방식(RS256)을 쓰는 서버와 그때의 공격은 다루지 않았습니다.',
+  assume: '화면의 토큰 글자와 서명 값은 검증 실행에서 JDK 21의 javax.crypto.Mac(HmacSHA256)과 Node.js 24의 crypto로 각각 실제로 만들어 같은 값이 나오는 것을 확인했습니다. 열두 가지 경우(토큰 네 가지, 검증 시각 세 가지)는 실제 NimbusJwtDecoder(Spring Security 7.1.1의 spring-security-oauth2-jose와 nimbus-jose-jwt 10.9.1)로 decode해, 결과와 예외 이름, 메시지가 화면과 같은 것을 확인했습니다. JwtTimestampValidator는 시스템 시계로 재므로 두 가지로 실행했습니다. 하나는 화면의 토큰 글자 그대로를, setClock으로 시계를 화면의 검증 시각에 고정한 JwtTimestampValidator를 단 디코더로 decode한 것입니다(화면의 검증 시각은 이 실습에서 정한 값입니다). 다른 하나는 화면의 코드 그대로인 디코더(시스템 시계)로, 만료 시각을 실행 시각의 10분 뒤, 30초 앞, 5분 앞으로 새로 만든 토큰을 decode한 것입니다. 두 실행의 판단이 같았습니다. exp에서 60초 뒤까지는 통과하고 61초 뒤부터 거절되는 것, 여유를 10초로 줄인 검증기를 setJwtValidator에 넘기면 30초 지난 토큰이 거절되는 것도 실행으로 확인했습니다. 같은 디코더를 빈으로 등록하고 oauth2ResourceServer를 켠 스프링 부트 4.1.1 서버에 열두 가지 토큰을 실어 요청해, 통과한 경우는 200, 거절된 경우는 401과 WWW-Authenticate: Bearer error="invalid_token" 헤더가 오는 것도 확인했습니다. 화면의 표준 코드는 실제 라이브러리와 함께 javac로 컴파일되는 것을 확인했고, "속에서 하는 일" 코드는 JDK 21에서 그대로 실행해 실제 디코더와 같은 판단이 나오는 것을 확인했습니다. 근거가 된 표준은 다음과 같습니다. 세 부분을 점으로 잇는 모양과 base64url 표기는 RFC 7515 3절과 2절, 서명을 계산하는 대상이 "첫째 부분.둘째 부분"이라는 것은 RFC 7515 5.1절, exp의 뜻과 시계 오차 여유를 둘 수 있다는 것은 RFC 7519 4.1.4절, alg가 none이고 서명이 빈 토큰의 모양은 RFC 7519 6.1절, 받을 알고리즘을 서버가 정해 두라는 권고는 RFC 8725 3.1절입니다. 실제 서버는 iss, aud 같은 다른 클레임도 함께 확인하도록 검증기를 더하기도 합니다. 화면의 키와 토큰은 이 실습을 위해 만든 값입니다. 공개키 방식(RS256)을 쓰는 서버와 그때의 공격은 다루지 않았습니다.',
 });

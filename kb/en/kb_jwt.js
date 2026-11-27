@@ -1,7 +1,7 @@
 // Terms added together with the "JWT structure and verification" lab
 // The behavior of JwtDecoder, NimbusJwtDecoder, and JwtTimestampValidator was checked against the Spring Security 7.1.1 source (NimbusJwtDecoder, JwtValidators, JwtTimestampValidator) and the
-// nimbus-jose-jwt 10.9.1 source (JWTParser, DefaultJWTProcessor). The two libraries were not on the PC used to write this lab, so they were not run, and
-// the result calculated with the JDK after copying the order of decisions and the messages is in verify/plain/jwt_probe_std.out.txt.
+// nimbus-jose-jwt 10.9.1 source (JWTParser, DefaultJWTProcessor), and the two libraries were actually run to confirm it.
+// The result of the run is in verify/spring/jwt_decoder_probe.out.txt (verify/spring/src/JwtDecoderProbe.java).
 // The name "Clock skew": the Spring Security reference documentation (https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html, Configuring Validation > Customizing Timestamp Validation) calls this margin "clock skew" (clockSkew), and says "By default, Resource Server configures a clock skew of 60 seconds." (checked with WebFetch, 2026-10-23)
 module.exports = [
   ["Security", "Base64url encoding", "A notation that writes bytes using only uppercase and lowercase English letters, digits, and the characters - and _. It is Base64 with + and / replaced by - and _ and the trailing = removed, so that the result can be put in a URL or an HTTP header without breaking. All three parts of a JWT are written in this notation. Anyone can turn it back into the original contents without a key, so it is not encryption and does not hide the contents at all.", { use: "It is used to write byte values that go straight into a URL, such as a token sent in an address or the code_challenge value of OAuth PKCE. In Java, you create it with Base64.getUrlEncoder().withoutPadding()." }],

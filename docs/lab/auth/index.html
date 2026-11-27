@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=e0005e78e5">
+<link rel="stylesheet" href="../../app.css?v=aebe6f336a">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — HTTP 요청은 앞선 요청을 모르므로, 요청마다 비밀번호를 다시 보내지 않으려면 &quot;이미 로그인한 사용자&quot;임을 알릴 표시가 필요하다. 세션은 서버가 로그인 기록을 저장해 두고 세션 ID로 찾아 이 문제를 풀고, JWT는 서버가 서명한 토큰을 검증만 하면 되게 해서 서버가 여러 대여도 로그인 기록을 함께 볼 저장소 없이 사용자를 확인하게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — 서버가 화면을 만들어 보내는 웹 서비스는 세션을 흔히 쓰고, 서버가 여러 대이면 Redis 같은 공용 저장소에 세션을 둔다. 모바일 앱이나 여러 서비스가 같은 로그인을 확인해야 하는 API에서는 JWT를 흔히 쓰며, 이미 발급한 토큰은 만료 전에 무효로 만들기 어려우므로 액세스 토큰을 짧게 두고 리프레시 토큰으로 다시 발급한다. 스프링 서버에서는 Spring Security가 주는 JwtEncoder(NimbusJwtEncoder)로 토큰을 발급하고, OAuth2 리소스 서버 설정(oauth2ResourceServer)이 JwtDecoder(NimbusJwtDecoder)로 요청마다 서명과 만료 시각을 검사한다.</p>
 <p>로그인한 사용자가 10분 간격으로 요청을 보내고, 로드밸런서가 요청을 서버에 돌아가며 나눠 줍니다. 로그인 상태를 서버가 기억하는 방식(세션)과 클라이언트가 들고 다니는 방식(JWT)에서, 서버를 늘리거나 강제 로그아웃을 시킬 때 무슨 일이 생기는지 보세요.</p>
-<p>개념 모형 · 널리 쓰이는 구성을 옮긴 모형(JWT 코드는 Spring Security 시그니처 대역으로 컴파일만 확인)</p>
+<p>실행으로 대조 · 일흔두 가지 조합을 nginx 1.27.5(라운드 로빈), 스프링 부트 4.1.1 서버 1~3대, Redis 8.10.2로 실행해 요청마다 받은 서버와 응답 코드, 저장소 접근을 대조. 세션은 화면의 코드와 스프링 세션 4.1.1, JWT는 Spring Security 7.1.1의 NimbusJwtEncoder·NimbusJwtDecoder를 실제로 실행. 시간은 기다리지 않고 JWT 쪽 시계를 10분씩 돌림</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>쿠키</dt>
@@ -96,7 +96,7 @@ if (session == null) {
     throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);   // 스프링이 주는 예외 -&gt; 401 응답
 }</pre>
 <h2>이 모형의 전제</h2>
-<p>로드밸런서는 요청을 서버에 차례로 돌아가며 보낸다고 가정했습니다(로그인은 서버 1, 그다음 요청은 서버 2 …). 세션 만료 시간과 리프레시 토큰 만료(보통 며칠에서 몇 주)는 이 50분 안에 닿지 않는다고 보았습니다. JWT의 서명 검증은 저장소 없이 서버가 가진 키만으로 이루어집니다. 리프레시 토큰을 서버 저장소에 두고 확인하는 것은 널리 쓰이는 구성이지만 표준이 강제하는 것은 아닙니다. 세션 코드에서 ResponseStatusException(HttpStatus.UNAUTHORIZED)을 던지면 401 응답이 되는 것은 스프링 부트 4.1.1 서버를 띄워 확인했습니다(세션 없이 요청하면 401, 로그인해 받은 JSESSIONID 쿠키를 보내면 200). JWT 코드는 Spring Security 7.1.1이 주는 JwtEncoder·NimbusJwtEncoder(발급)와 JwtDecoder·NimbusJwtDecoder(검증)를 썼습니다. 검증 실행 환경에는 spring-security-oauth2-jose와 nimbus-jose-jwt가 없어서 발급과 검증은 실행하지 않았고, 화면의 JWT 코드는 공식 시그니처만 옮긴 대역과 함께 javac로 컴파일되는 것만 확인했습니다. 디코더는 만료 시각에 기본으로 60초 여유를 두지만, 이 실습의 요청은 모두 만료 시각과 5분 이상 떨어져 있어 결과가 바뀌지 않습니다. 만료된 토큰에 decode가 JwtValidationException을 던지고 리소스 서버 설정이 401로 답하는 것은 &quot;JWT의 구조와 검증&quot; 실습에서 공식 소스와 대조한 내용을 따랐습니다.</p>
+<p>로드밸런서는 요청을 서버에 차례로 돌아가며 보낸다고 가정했습니다(로그인은 서버 1, 그다음 요청은 서버 2 …). 재발급 요청과 다시 보내는 요청도 요청이므로 차례가 한 칸씩 넘어갑니다. 일흔두 가지 조합을 실제 소프트웨어로 실행해, 요청마다 받은 서버와 응답 코드, 공용 저장소에 닿았는지가 화면과 같은 것을 확인했습니다. 로드밸런서는 nginx 1.27.5의 upstream(기본 방식인 라운드 로빈), 서버는 스프링 부트 4.1.1 서버 1대에서 3대, 공용 저장소는 Redis 8.10.2입니다. 세션 코드는 화면의 코드 그대로 실행했고, Redis 세션 구성은 spring-boot-starter-session-data-redis가 들여오는 모듈(스프링 세션 4.1.1 등)을 더한 것입니다. 스프링 부트의 세션 모듈 없이 spring-session-data-redis만 더하면 세션이 그대로 서버 메모리에 남는 것, Redis를 끄면 세션 쿠키를 가진 요청이 500으로 끝나는 것도 실행으로 확인했습니다. JWT 코드는 Spring Security 7.1.1의 NimbusJwtEncoder(발급)와 NimbusJwtDecoder(검증, nimbus-jose-jwt 10.9.1)를 실제로 실행했고, 요청의 토큰은 oauth2ResourceServer를 켠 서버의 BearerTokenAuthenticationFilter가 검증했습니다. 만료된 토큰에는 &quot;Jwt expired at …&quot;이라는 이유가 붙은 401이 왔습니다. 시간은 실제로 50분을 기다리지 않았습니다. 세션 쪽은 요청을 순서대로 이어 보냈고, 세션 유효 시간은 60분으로 두어 이 50분 안에 닿지 않는다고 보았습니다(스프링 부트의 기본값은 30분입니다). JWT 쪽은 발급 코드와 디코더의 JwtTimestampValidator에 같은 시계를 주고 그 시계를 10분씩 앞으로 돌렸습니다. 디코더는 만료 시각에 기본으로 60초 여유를 두지만, 이 실습의 요청은 모두 만료 시각과 5분 이상 떨어져 있어 결과가 바뀌지 않습니다. 결과 표의 &quot;공용 저장소 접근&quot;은 저장소에 닿은 요청과 작업의 수입니다. 한 번 닿을 때 나가는 Redis 명령은 여러 개여서, 검증 실행에서 스프링 세션은 로그인한 사용자의 요청 하나에 명령을 5개나 6개(HGETALL, EXISTS, HMSET, PEXPIREAT) 보냈습니다. 리프레시 토큰의 발급과 저장(Redis, 14일 만료), 재발급, 관리자의 강제 로그아웃은 예시로 만든 코드로 실행했습니다. 리프레시 토큰을 서버 저장소에 두고 확인하는 것은 널리 쓰이는 구성이지만 표준이 강제하는 것은 아닙니다. 세션 ID abc123, 리프레시 토큰 r-001은 설명하려고 짧게 적은 값이고, 실제 값은 긴 임의의 글자입니다.</p>
 <p>다음 실습: <a href="../../lab/cookie/">쿠키</a></p>
   </div>
 
@@ -189,6 +189,6 @@ if (session == null) {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=e0005e78e5"></script>
+<script src="../../app.js?v=aebe6f336a"></script>
 </body>
 </html>

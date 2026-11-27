@@ -1,0 +1,84 @@
+# spring boot 4.1.1 | spring security 7.1.1 (oauth2-authorization-server, oauth2-client, oauth2-resource-server) | nimbus-jose-jwt 10.9.1 | java 21.0.12.1
+# screen.sha256 662240bf1c392a174859fd237dd41d4d2ecafa15086a5431581e31e6e9260556
+ok 1.click => 302 Location http://127.0.0.1:19650/oauth/authorize?client_id&code_challenge&code_challenge_method&redirect_uri&response_type&scope&state | 우리 서비스가 준 세션 쿠키: true
+ok 2.authorize.params => response_type=code client_id=abc123 redirect_uri=http://127.0.0.1:19652/login/oauth2/code/kakao scope=profile_nickname account_email state=<임의의 값 44자> code_challenge=<43자> code_challenge_method=S256
+ok 3.as.login => 인가 서버로 갔더니 302 Location http://127.0.0.1:19650/login | 로그인 화면 200 | 아이디·비밀번호 제출 302 Location http://127.0.0.1:19650/oauth/authorize?client_id&code_challenge&code_challenge_method&continue&redirect_uri&response_type&scope&state
+ok 3.as.consent.page => 200 동의를 묻는 scope [account_email, profile_nickname]
+ok 4.as.redirect => http://127.0.0.1:19652/login/oauth2/code/kakao?code&state | code=<임의의 값 128자> | state가 보낸 값과 같음: true
+ok 8.callback => 302 Location http://127.0.0.1:19652/ | 우리 서비스의 세션 쿠키가 새로 내려옴: true
+ok 9.me => 200 name=1001 attributes=[email, id, nickname] authorities=[OAUTH2_USER, SCOPE_account_email, SCOPE_profile_nickname]
+ok log.0 => client|from=browser|GET /oauth2/authorization/kakao|params=[]|userPassword=false|clientSecret=false|bearer=false|status=302
+ok log.1 => as|from=browser|GET /oauth/authorize|params=[client_id, code_challenge, code_challenge_method, redirect_uri, response_type, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+ok log.2 => as|from=browser|GET /login|params=[]|userPassword=false|clientSecret=false|bearer=false|status=200
+ok log.3 => as|from=browser|POST /login|params=[_csrf, password, username]|userPassword=true|clientSecret=false|bearer=false|status=302
+ok log.4 => as|from=browser|GET /oauth/authorize|params=[client_id, code_challenge, code_challenge_method, continue, redirect_uri, response_type, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=200
+ok log.5 => as|from=browser|POST /oauth/authorize|params=[client_id, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+ok log.6 => as|from=server|POST /oauth/token|params=[client_id, client_secret, code, code_verifier, grant_type, redirect_uri]|userPassword=false|clientSecret=true|bearer=false|status=200|resKeys=[access_token, expires_in, refresh_token, scope, token_type]
+ok log.7 => as|from=server|GET /oauth2/jwks|params=[]|userPassword=false|clientSecret=false|bearer=false|status=200
+ok log.8 => api|from=server|GET /v2/user/me|params=[]|userPassword=false|clientSecret=false|bearer=true|status=200|resKeys=[email, id, nickname]
+ok log.9 => client|from=browser|GET /login/oauth2/code/kakao|params=[code, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+ok log.10 => client|from=browser|GET /me|params=[]|userPassword=false|clientSecret=false|bearer=false|status=200
+deny 1.click => 302 Location http://127.0.0.1:19650/oauth/authorize?client_id&code_challenge&code_challenge_method&redirect_uri&response_type&scope&state | 우리 서비스가 준 세션 쿠키: true
+deny 2.authorize.params => response_type=code client_id=abc123 redirect_uri=http://127.0.0.1:19652/login/oauth2/code/kakao scope=profile_nickname account_email state=<임의의 값 44자> code_challenge=<43자> code_challenge_method=S256
+deny 3.as.login => 인가 서버로 갔더니 302 Location http://127.0.0.1:19650/login | 로그인 화면 200 | 아이디·비밀번호 제출 302 Location http://127.0.0.1:19650/oauth/authorize?client_id&code_challenge&code_challenge_method&continue&redirect_uri&response_type&scope&state
+deny 3.as.consent.page => 200 동의를 묻는 scope [account_email, profile_nickname]
+deny 4.as.redirect => http://127.0.0.1:19652/login/oauth2/code/kakao?error&error_description&error_uri&state | error=access_denied | state가 보낸 값과 같음: true | code 있음: false
+deny 5.callback => 302 Location http://127.0.0.1:19652/login?error
+deny 9.me => 302 Location http://127.0.0.1:19652/oauth2/authorization/kakao
+deny log.0 => client|from=browser|GET /oauth2/authorization/kakao|params=[]|userPassword=false|clientSecret=false|bearer=false|status=302
+deny log.1 => as|from=browser|GET /oauth/authorize|params=[client_id, code_challenge, code_challenge_method, redirect_uri, response_type, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+deny log.2 => as|from=browser|GET /login|params=[]|userPassword=false|clientSecret=false|bearer=false|status=200
+deny log.3 => as|from=browser|POST /login|params=[_csrf, password, username]|userPassword=true|clientSecret=false|bearer=false|status=302
+deny log.4 => as|from=browser|GET /oauth/authorize|params=[client_id, code_challenge, code_challenge_method, continue, redirect_uri, response_type, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=200
+deny log.5 => as|from=browser|POST /oauth/authorize|params=[client_id, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+deny log.6 => client|from=browser|GET /login/oauth2/code/kakao|params=[error, error_description, error_uri, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+deny log.7 => client|from=browser|GET /me|params=[]|userPassword=false|clientSecret=false|bearer=false|status=302
+state 1.click => 302 Location http://127.0.0.1:19650/oauth/authorize?client_id&code_challenge&code_challenge_method&redirect_uri&response_type&scope&state | 우리 서비스가 준 세션 쿠키: true
+state 2.authorize.params => response_type=code client_id=abc123 redirect_uri=http://127.0.0.1:19652/login/oauth2/code/kakao scope=profile_nickname account_email state=<임의의 값 44자> code_challenge=<43자> code_challenge_method=S256
+state 3.as.login => 인가 서버로 갔더니 302 Location http://127.0.0.1:19650/login | 로그인 화면 200 | 아이디·비밀번호 제출 302 Location http://127.0.0.1:19650/oauth/authorize?client_id&code_challenge&code_challenge_method&continue&redirect_uri&response_type&scope&state
+state 3.as.consent.page => 200 동의를 묻는 scope [account_email, profile_nickname]
+state 3.victim.consented => 사용자가 받은 code 있음: true | state가 보낸 값과 같음: true
+state 4.forged.link => 공격자의 code 있음: true | 공격자의 state가 피해자의 state와 다름: true
+state 5.callback.otherState => 302 Location http://127.0.0.1:19652/login?error
+state 5.callback.noState => 302 Location http://127.0.0.1:19652/login?error
+state 9.me => 302 Location http://127.0.0.1:19652/oauth2/authorization/kakao
+state log.0 => client|from=browser|GET /oauth2/authorization/kakao|params=[]|userPassword=false|clientSecret=false|bearer=false|status=302
+state log.1 => as|from=browser|GET /oauth/authorize|params=[client_id, code_challenge, code_challenge_method, redirect_uri, response_type, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+state log.2 => as|from=browser|GET /login|params=[]|userPassword=false|clientSecret=false|bearer=false|status=200
+state log.3 => as|from=browser|POST /login|params=[_csrf, password, username]|userPassword=true|clientSecret=false|bearer=false|status=302
+state log.4 => as|from=browser|GET /oauth/authorize|params=[client_id, code_challenge, code_challenge_method, continue, redirect_uri, response_type, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=200
+state log.5 => as|from=browser|POST /oauth/authorize|params=[client_id, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+state log.6 => client|from=attacker-browser|GET /oauth2/authorization/kakao|params=[]|userPassword=false|clientSecret=false|bearer=false|status=302
+state log.7 => as|from=attacker-browser|GET /oauth/authorize|params=[client_id, code_challenge, code_challenge_method, redirect_uri, response_type, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+state log.8 => as|from=attacker-browser|GET /login|params=[]|userPassword=false|clientSecret=false|bearer=false|status=200
+state log.9 => as|from=attacker-browser|POST /login|params=[_csrf, password, username]|userPassword=true|clientSecret=false|bearer=false|status=302
+state log.10 => as|from=attacker-browser|GET /oauth/authorize|params=[client_id, code_challenge, code_challenge_method, continue, redirect_uri, response_type, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=200
+state log.11 => as|from=attacker-browser|POST /oauth/authorize|params=[client_id, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+state log.12 => client|from=browser|GET /login/oauth2/code/kakao|params=[code, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+state log.13 => client|from=browser|GET /login/oauth2/code/kakao|params=[code]|userPassword=false|clientSecret=false|bearer=false|status=302
+state log.14 => client|from=browser|GET /me|params=[]|userPassword=false|clientSecret=false|bearer=false|status=302
+reuse 1.click => 302 Location http://127.0.0.1:19650/oauth/authorize?client_id&code_challenge&code_challenge_method&redirect_uri&response_type&scope&state | 우리 서비스가 준 세션 쿠키: true
+reuse 2.authorize.params => response_type=code client_id=abc123 redirect_uri=http://127.0.0.1:19652/login/oauth2/code/kakao scope=profile_nickname account_email state=<임의의 값 44자> code_challenge=<43자> code_challenge_method=S256
+reuse 3.as.login => 인가 서버로 갔더니 302 Location http://127.0.0.1:19650/login | 로그인 화면 200 | 아이디·비밀번호 제출 302 Location http://127.0.0.1:19650/oauth/authorize?client_id&code_challenge&code_challenge_method&continue&redirect_uri&response_type&scope&state
+reuse 3.as.consent.page => 200 동의를 묻는 scope [account_email, profile_nickname]
+reuse 4.as.redirect => http://127.0.0.1:19652/login/oauth2/code/kakao?code&state | code=<임의의 값 128자> | state가 보낸 값과 같음: true
+reuse 7.attacker => 401 body=(없음) | WWW-Authenticate=(없음)
+reuse 8.callback => 302 Location http://127.0.0.1:19652/ | 우리 서비스의 세션 쿠키가 새로 내려옴: true
+reuse 9.me => 200 name=1001 attributes=[email, id, nickname] authorities=[OAUTH2_USER, SCOPE_account_email, SCOPE_profile_nickname]
+reuse log.0 => client|from=browser|GET /oauth2/authorization/kakao|params=[]|userPassword=false|clientSecret=false|bearer=false|status=302
+reuse log.1 => as|from=browser|GET /oauth/authorize|params=[client_id, code_challenge, code_challenge_method, redirect_uri, response_type, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+reuse log.2 => as|from=browser|GET /login|params=[]|userPassword=false|clientSecret=false|bearer=false|status=200
+reuse log.3 => as|from=browser|POST /login|params=[_csrf, password, username]|userPassword=true|clientSecret=false|bearer=false|status=302
+reuse log.4 => as|from=browser|GET /oauth/authorize|params=[client_id, code_challenge, code_challenge_method, continue, redirect_uri, response_type, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=200
+reuse log.5 => as|from=browser|POST /oauth/authorize|params=[client_id, scope, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+reuse log.6 => as|from=server|POST /oauth/token|params=[client_id, client_secret, code, code_verifier, grant_type, redirect_uri]|userPassword=false|clientSecret=true|bearer=false|status=200|resKeys=[access_token, expires_in, refresh_token, scope, token_type]
+reuse log.7 => as|from=attacker|POST /oauth/token|params=[client_id, code, grant_type, redirect_uri]|userPassword=false|clientSecret=false|bearer=false|status=401|resKeys=[]
+reuse log.8 => api|from=server|GET /v2/user/me|params=[]|userPassword=false|clientSecret=false|bearer=true|status=200|resKeys=[email, id, nickname]
+reuse log.9 => client|from=browser|GET /login/oauth2/code/kakao|params=[code, state]|userPassword=false|clientSecret=false|bearer=false|status=302
+reuse log.10 => client|from=browser|GET /me|params=[]|userPassword=false|clientSecret=false|bearer=false|status=200
+# extra 틀린 client_secret을 지어내 보냄 => 401 {"error":"invalid_client"}
+# extra 이미 쓴 코드를 client_secret과 함께 다시 보냄 => 400 {"error":"invalid_grant"}
+# extra 쓰지 않은 코드를 맞는 client_secret과 함께 보내되 code_verifier를 뺌 => 400 {"error":"invalid_grant"}
+# extra 인가 코드의 수명: 스프링 인가 서버의 기본값 PT5M | 수명 2초인 코드를 3초 뒤에 보냄 => 400 {"error":"invalid_grant"}
+# extra code_challenge 없이 인가 요청 => 302 Location http://127.0.0.1:19652/login/oauth2/code/kakao?error&error_description&error_uri&state error=invalid_request
+# extra 같은 인가 코드를 client_secret, code_verifier와 함께 두 번 보냄 => 첫 번째 200 [access_token, expires_in, refresh_token, scope, token_type] | 두 번째 400 {"error":"invalid_grant"}

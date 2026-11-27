@@ -1,7 +1,7 @@
 // "JWT의 구조와 검증" 실습과 함께 추가한 용어
 // JwtDecoder·NimbusJwtDecoder·JwtTimestampValidator의 동작은 Spring Security 7.1.1 소스(NimbusJwtDecoder, JwtValidators, JwtTimestampValidator)와
-// nimbus-jose-jwt 10.9.1 소스(JWTParser, DefaultJWTProcessor)와 대조했다. 이 컴퓨터에는 두 라이브러리가 없어 실행하지 않았고,
-// 판단 순서와 메시지를 옮겨 JDK로 계산한 결과는 verify/plain/jwt_probe_std.out.txt에 있다.
+// nimbus-jose-jwt 10.9.1 소스(JWTParser, DefaultJWTProcessor)와 대조했고, 두 라이브러리를 실제로 실행해 확인했다.
+// 실행 결과는 verify/spring/jwt_decoder_probe.out.txt에 있다(verify/spring/src/JwtDecoderProbe.java).
 module.exports = [
   ['보안', 'Base64URL 인코딩', '바이트를 영문 대소문자와 숫자, 그리고 -와 _만으로 옮겨 적는 표기법이다. 주소(URL)나 HTTP 헤더에 그대로 넣어도 깨지지 않도록 Base64에서 +와 /를 -와 _로 바꾸고 끝의 =를 뺀 것이다. JWT의 세 부분은 모두 이 표기로 적혀 있다. 키가 없어도 누구나 원래 내용으로 되돌릴 수 있으므로 암호화가 아니며, 내용을 숨기는 효과는 전혀 없다.', { use: '주소에 실어 보내는 토큰이나 OAuth PKCE의 code_challenge 값처럼 URL에 바로 넣을 바이트 값을 적을 때 쓴다. 자바에서는 Base64.getUrlEncoder().withoutPadding()으로 만든다.' }],
   ['보안', '클레임(Claim)', '토큰의 내용(payload)에 적힌 "이름: 값" 한 쌍을 가리키는 말이다. 누구에 관한 토큰인지를 적는 sub, 만료 시각을 적는 exp, 발급한 곳을 적는 iss처럼 표준이 이름을 정해 둔 것이 있고, role처럼 서비스가 필요해서 넣는 것도 있다. exp는 1970년 1월 1일 0시(UTC)부터 센 초로 적으며, 서버는 지금 시각이 exp보다 앞일 때만 토큰을 받는다(서버끼리의 시계 차이를 감안해 몇십 초의 여유를 두기도 한다). 클레임은 누구나 읽을 수 있으므로 비밀번호 같은 민감한 값은 넣지 않고, 서명을 확인하기 전에는 그 내용을 믿지 않는다. Spring Security에서는 검증을 마친 Jwt 객체의 getSubject(), getExpiresAt(), getClaimAsString("role")로 꺼낸다.'],

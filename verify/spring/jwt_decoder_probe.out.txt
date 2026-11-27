@@ -1,0 +1,72 @@
+# spring security 7.1.1 (NimbusJwtDecoder 실제 실행) | nimbus-jose-jwt 10.9.1 | spring boot 4.1.1 | java 21.0.12.1
+# time.before 1767225000 = 2025-12-31T23:50:00Z
+# time.grace 1767225630 = 2026-01-01T00:00:30Z
+# time.after 1767225900 = 2026-01-01T00:05:00Z
+# exp 1767225600 = 2026-01-01T00:00:00Z
+# token.ok eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3Iiwicm9sZSI6IlVTRVIiLCJleHAiOjE3NjcyMjU2MDB9.5hho4Bt2LLsypoE43dqORdbPqUDkMlzinRCY-zDKmMc
+# token.payload eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3Iiwicm9sZSI6IkFETUlOIiwiZXhwIjoxNzY3MjI1NjAwfQ.5hho4Bt2LLsypoE43dqORdbPqUDkMlzinRCY-zDKmMc
+# token.otherkey eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3Iiwicm9sZSI6IkFETUlOIiwiZXhwIjoxNzY3MjI1NjAwfQ.qmZRR9KJgyn1QAoptqhfdyZ5pV0I2gPLAaszvAlaFJ8
+# token.none eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiI3Iiwicm9sZSI6IkFETUlOIiwiZXhwIjoxNzY3MjI1NjAwfQ.
+# sig.serverForAdmin _Crl3waja45Oj0WU2YHqH-bAhgouCo5PsGQEAgYkIuQ
+pinned ok|before => accept|sub=7|role=USER
+pinned ok|grace => accept|sub=7|role=USER
+pinned ok|after => reject|JwtValidationException|An error occurred while attempting to decode the Jwt: Jwt expired at 2026-01-01T00:00:00Z
+pinned payload|before => reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
+pinned payload|grace => reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
+pinned payload|after => reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
+pinned otherkey|before => reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
+pinned otherkey|grace => reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
+pinned otherkey|after => reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
+pinned none|before => reject|BadJwtException|Unsupported algorithm of none
+pinned none|grace => reject|BadJwtException|Unsupported algorithm of none
+pinned none|after => reject|BadJwtException|Unsupported algorithm of none
+# boundary exp+0s: accept
+# boundary exp+59s: accept
+# boundary exp+60s: accept
+# boundary exp+61s: reject
+# skew10 exp+30s: reject|JwtValidationException|An error occurred while attempting to decode the Jwt: Jwt expired at 2026-01-01T00:00:00Z
+# skew10 exp+10s: accept
+# skew10 exp+11s: reject
+# JwtValidationException extends BadJwtException | BadJwtException extends JwtException | JwtException is RuntimeException: true
+system ok|before => accept|sub=7|role=USER
+system payload|before => reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
+system otherkey|before => reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
+system none|before => reject|BadJwtException|Unsupported algorithm of none
+system ok|grace => accept|sub=7|role=USER
+system payload|grace => reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
+system otherkey|grace => reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
+system none|grace => reject|BadJwtException|Unsupported algorithm of none
+system ok|after => reject|JwtValidationException|An error occurred while attempting to decode the Jwt: Jwt expired at <exp>
+system payload|after => reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
+system otherkey|after => reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
+system none|after => reject|BadJwtException|Unsupported algorithm of none
+# system: exp = 실행 시각 + 600초 / - 30초 / - 300초로 새로 만든 토큰 (실행 시각 2026-11-27T16:03:10Z)
+# other malformed(점이 없는 글자): reject|BadJwtException|An error occurred while attempting to decode the Jwt: Malformed token
+# other alg=HS384로 서명한 토큰: reject|BadJwtException|An error occurred while attempting to decode the Jwt: Signed JWT rejected: Another algorithm expected, or no matching key(s) found
+# other typ=at+jwt 토큰(서명은 맞음): reject|JwtValidationException|An error occurred while attempting to decode the Jwt: the given typ value needs to be one of [JWT]
+# other 16바이트 키로 만든 디코더: reject|JwtException|An error occurred while attempting to decode the Jwt: The secret length must be at least 256 bits
+# chain DisableEncodeUrlFilter > WebAsyncManagerIntegrationFilter > SecurityContextHolderFilter > HeaderWriterFilter > CsrfFilter > LogoutFilter > OAuth2ProtectedResourceMetadataFilter > BearerTokenAuthenticationFilter > RequestCacheAwareFilter > SecurityContextHolderAwareRequestFilter > AnonymousAuthenticationFilter > ExceptionTranslationFilter > AuthorizationFilter
+http.pinned ok|before => 200|body=sub=7|role=USER|www=-
+http.pinned payload|before => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.pinned otherkey|before => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.pinned none|before => 401|body=|www=Bearer error="invalid_token", error_description="Unsupported algorithm of none", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.pinned ok|grace => 200|body=sub=7|role=USER|www=-
+http.pinned payload|grace => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.pinned otherkey|grace => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.pinned none|grace => 401|body=|www=Bearer error="invalid_token", error_description="Unsupported algorithm of none", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.pinned ok|after => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Jwt expired at 2026-01-01T00:00:00Z", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.pinned payload|after => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.pinned otherkey|after => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.pinned none|after => 401|body=|www=Bearer error="invalid_token", error_description="Unsupported algorithm of none", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.system ok|before => 200|body=sub=7|role=USER|www=-
+http.system payload|before => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.system otherkey|before => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.system none|before => 401|body=|www=Bearer error="invalid_token", error_description="Unsupported algorithm of none", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.system ok|grace => 200|body=sub=7|role=USER|www=-
+http.system payload|grace => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.system otherkey|grace => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.system none|grace => 401|body=|www=Bearer error="invalid_token", error_description="Unsupported algorithm of none", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.system ok|after => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Jwt expired at <exp>", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.system payload|after => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.system otherkey|after => 401|body=|www=Bearer error="invalid_token", error_description="An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"
+http.system none|after => 401|body=|www=Bearer error="invalid_token", error_description="Unsupported algorithm of none", error_uri="https://tools.ietf.org/html/rfc6750#section-3.1", resource_metadata="http://127.0.0.1:19601/.well-known/oauth-protected-resource"

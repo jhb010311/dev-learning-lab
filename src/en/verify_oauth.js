@@ -1,1 +1,1 @@
-Lab.verify({ oauth: ['doc', 'Checked against the OAuth 2.0 standard (RFC 6749)'] });
+Lab.verify({ oauth: ['run', 'The four situations were run with the OAuth2 client (the application.yml on the screen), the OAuth 2.0 authorization server, and a resource server of Spring Security 7.1.1 started on 127.0.0.1, and the order, path, and parameters of the requests exchanged and the results were checked. The real Kakao was not contacted, and what happens when the state is not verified follows RFC 6749'] });

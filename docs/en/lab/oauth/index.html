@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=4a01007820">
+<link rel="stylesheet" href="../../app.css?v=e0904209a0">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — If a user is asked for their ID and password of another service in order to fetch data from that service, the receiving side gets every permission, more places can leak the password, and the user cannot cut off that access until they change the password. OAuth 2.0 has a token with a defined scope and expiry issued instead of the password, so that access is limited to what the user allowed and that permission alone can be withdrawn later.</p>
 <p><b>Where it's used today</b> — It is used for social login such as &quot;Log in with Kakao&quot; and &quot;Log in with Google&quot;, and for integrations that read and write, on a user's behalf, data in another service, such as their calendar or drive. In Spring, Spring Security's OAuth2 client handles this flow. For login purposes, OpenID Connect, which standardizes identity verification on top of OAuth 2.0, is sometimes used together.</p>
 <p>Social login is a procedure in which our service gets permission to access a user's information, with the user's consent, without ever receiving the user's password. Some things travel through the browser, and others are exchanged directly between servers.</p>
-<p>Checked against documentation and standards · Checked against the OAuth 2.0 standard (RFC 6749)</p>
+<p>Checked against real execution · The four situations were run with the OAuth2 client (the application.yml on the screen), the OAuth 2.0 authorization server, and a resource server of Spring Security 7.1.1 started on 127.0.0.1, and the order, path, and parameters of the requests exchanged and the results were checked. The real Kakao was not contacted, and what happens when the state is not verified follows RFC 6749</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>OAuth 2.0</dt>
@@ -58,12 +58,12 @@
 <h2>Running with the default settings</h2>
 <ol>
 <li>The user presses the &quot;Log in with Kakao&quot; button on our service (shop.example).</li>
-<li>Our service redirects the browser to the authorization endpoint of Kakao. It attaches who is making the request (client_id), the address to return to when finished (redirect_uri), the range of information it wants (scope), and a random value that identifies this request (state). Our service remembers the state in the session.</li>
+<li>Our service redirects the browser to the authorization endpoint of Kakao. It attaches who is making the request (client_id), the address to return to when finished (redirect_uri), the range of information it wants (scope), and a random value that identifies this request (state). Our service remembers the state in the session. Spring Security 7 also attaches a code_challenge. It is the hash of a random value that our server created (the code_verifier), and the original value is kept only in the session. This procedure is called PKCE.</li>
 <li>The user logs in on the Kakao page and gives consent to share information. The ID and password are entered only at Kakao. Our service cannot see them.</li>
 <li>Kakao redirects the browser back to the redirect_uri of our service and attaches the authorization code. This code is a very short-lived, single-use code that can be exchanged for a token. It passes through the browser address bar, so it is designed on the assumption that it can be exposed.</li>
 <li>Our server compares the returned state with the value it remembered in the session. They are the same, so it continues.</li>
-<li>Our server sends a request directly to the token endpoint of Kakao. Along with the authorization code, it sends the client_secret, which only our server knows. This communication does not go through the browser.</li>
-<li>Kakao checks the code and the secret and issues an access token. The token is not exposed to the browser and is delivered only to our server. The authorization code is discarded at this moment.</li>
+<li>Our server sends a request directly to the token endpoint of Kakao. Along with the authorization code, it sends the client_secret, which only our server knows, and the code_verifier, of which only the hash was sent at the start. This communication does not go through the browser.</li>
+<li>Kakao checks the code, the secret, and the code_verifier and issues an access token. The token is not exposed to the browser and is delivered only to our server. The authorization code is discarded at this moment.</li>
 <li>Our server calls the user information API of Kakao with the access token. It can receive only the information in the scope that the token allows.</li>
 <li>The user information has been received. Our service uses the Kakao member number to find our member or to register a new one.</li>
 <li>Finally, our service does its own login processing. Later requests are authenticated with the session or token of our service, independent of Kakao.</li>
@@ -93,7 +93,7 @@ spring.security.oauth2.client:
 
 # Spring Security handles the steps below for you</pre>
 <h2>Assumptions of this model</h2>
-<p>The authorization code grant of OAuth 2.0 is transcribed following the flow in the standard document (RFC 6749). Kakao is only an example, and other providers such as Google and Naver have the same flow. The code and token values are fake values for explanation.</p>
+<p>This is the flow of the authorization code grant of OAuth 2.0 (RFC 6749 Section 4.1). Kakao is only an example, and other providers such as Google and Naver have the same flow. The real Kakao was not contacted. All four situations were run with real software started on this computer (127.0.0.1), and it was confirmed that the order and the path of the requests exchanged (through the browser or directly between servers), the names of the parameters they carry, and the results match the screen. Our service is an OAuth2 client of Spring Boot 4.1.1 and Spring Security 7.1.1, started with the application.yml on the screen in which only the addresses and the masked secret were changed. In place of the Kakao authorization server is the OAuth 2.0 authorization server of Spring Security 7.1.1 (spring-security-oauth2-authorization-server), and in place of the Kakao API server is a user information API built as a Spring Security resource server. The test program took the role of the browser by following the redirects one step at a time, and the accounts and secrets are all test values. That the user password is delivered only to the authorization server and that the client_secret is carried only in server-to-server requests was confirmed by recording every request the three servers received. The client of Spring Security 7.1.1 uses PKCE (code_challenge and code_verifier) by default even when it has a client_secret, and the authorization server of the same version rejects an authorization request without a code_challenge. It was also confirmed that when an authorization code is used twice, the second request is rejected with invalid_grant. The lifetime of an authorization code is 5 minutes by default in the Spring authorization server (RFC 6749 Section 4.1.2 recommends a maximum of 10 minutes), and it was confirmed that the code of a client whose lifetime was reduced to 2 seconds is rejected when it is sent 3 seconds later. The shape of error responses and of the user information differs by provider, so the responses of the real Kakao can differ from what was confirmed here. What happens when the state is not verified (the victim ends up logged in to the account of the attacker) was not run and follows the explanation in RFC 6749 Section 10.12. Values such as state=x9f2 and code=Aq7Lp are short fake values written for explanation, and the real values are long random strings that differ on every run (in the test run the state was 44 characters and the authorization code was 128 characters).</p>
 <p>Previous lab: <a href="../../lab/jwt/">JWT structure and verification</a> · Next lab: <a href="../../lab/sessionfix/">Session hijacking and session fixation</a></p>
   </div>
 
@@ -186,6 +186,6 @@ spring.security.oauth2.client:
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=4a01007820"></script>
+<script src="../../app.js?v=e0904209a0"></script>
 </body>
 </html>

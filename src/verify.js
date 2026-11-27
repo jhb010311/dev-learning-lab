@@ -59,7 +59,7 @@ Lab.verify({
   deploy: ['doc', 'Kubernetes와 스프링 부트 공식 문서'],
   container: ['doc', 'Docker와 리눅스 커널 문서'],
   compidx: ['run', 'MySQL 8.4에서 서른두 가지 조합을 실행해 대조 (EXPLAIN, Handler_read 값)'],
-  oauth: ['doc', 'OAuth 2.0 표준(RFC 6749)'],
+  oauth: ['run', '네 가지 상황을 127.0.0.1에 띄운 스프링 시큐리티 7.1.1의 OAuth2 클라이언트(화면의 application.yml), OAuth 2.0 인가 서버, 리소스 서버로 실행해 오간 요청의 순서와 경로, 매개변수, 결과를 대조. 실제 카카오에는 접속하지 않았고, state를 검증하지 않았을 때의 결과는 RFC 6749를 따름'],
   tcp: ['doc', 'TCP 표준(RFC 9293)'],
   config: ['run', '스프링 부트 4.1.1로 32가지 조합을 실행해 대조'],
   realtime: ['doc', 'HTML 표준, WebSocket 표준(RFC 6455), 스프링 문서'],
@@ -77,7 +77,7 @@ Lab.verify({
   gateway: ['doc', 'Spring Cloud Gateway의 설정 조건'],
   connpool: ['doc', 'HikariCP·Hibernate의 기본 동작(수치는 모형)'],
 
-  auth: ['model', '널리 쓰이는 구성을 옮긴 모형(JWT 코드는 Spring Security 시그니처 대역으로 컴파일만 확인)'],
+  auth: ['run', '일흔두 가지 조합을 nginx 1.27.5(라운드 로빈), 스프링 부트 4.1.1 서버 1~3대, Redis 8.10.2로 실행해 요청마다 받은 서버와 응답 코드, 저장소 접근을 대조. 세션은 화면의 코드와 스프링 세션 4.1.1, JWT는 Spring Security 7.1.1의 NimbusJwtEncoder·NimbusJwtDecoder를 실제로 실행. 시간은 기다리지 않고 JWT 쪽 시계를 10분씩 돌림'],
   index: ['run', 'MySQL 8.4에서 쉰네 가지 조합을 실행해 대조 (계획, Handler_read 값, 옵티마이저가 계산한 비용)'],
   scale: ['model', '관계를 보이는 예시 수치'],
   replica: ['model', '원리를 보이는 모형'],
