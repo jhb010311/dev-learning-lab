@@ -1,1 +1,1 @@
-Lab.verify({ dns: ['part', '127.0.0.1에 띄운 시험용 네임 서버와 리졸버로 서른두 가지 조합을 실제 DNS 메시지로 실행해 대조. 레코드의 풀이는 Node.js 24의 c-ares와 대조했고, 리졸버와 캐시의 동작은 RFC 1034와 1035의 절차를 재현한 것'] });
+Lab.verify({ dns: ['run', '서른두 가지 조합을 실제 DNS 소프트웨어로 실행해 대조. 권한 있는 네임 서버는 BIND 9.20 네 개(시험용 루트, example., shop.example, cdn.example), 재귀 리졸버는 Unbound 1.25, PC의 캐시는 dnsmasq 2.92, 묻는 쪽은 Node.js 22. 리졸버의 tcpdump로 질문 횟수와 순서를 셈. 시간은 화면의 10분의 1로 줄여 실제로 기다림'] });

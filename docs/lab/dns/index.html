@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=0dc11e33dd">
+<link rel="stylesheet" href="../../app.css?v=0a46dd6461">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — IP 주소는 사람이 외우기 어렵고, 서버를 옮겨 주소가 바뀌면 그 주소를 아는 모든 사용자와 프로그램이 새 주소를 알아야 한다. DNS는 이름과 주소의 짝을 이름의 주인이 관리하는 서버에 두고 누구나 물어볼 수 있게 해서, 사람은 이름만 기억하고 주소가 바뀌면 그 서버의 레코드 하나만 고치면 되게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — 브라우저의 주소 입력부터 스프링 애플리케이션이 DB나 외부 API에 접속하는 주소까지, 이름으로 접속하는 모든 곳에서 쓰인다. 서버를 옮길 때는 미리 TTL을 짧게 줄여 두고 레코드를 바꿔야 캐시에 남은 예전 주소가 빨리 사라진다. 메일을 받을 서버(MX)나 도메인 소유 확인 값(TXT)도 DNS 레코드로 알린다.</p>
 <p>컴퓨터는 shop.example 같은 이름으로는 접속할 수 없고 IP 주소가 있어야 합니다. 이름을 주소로 바꿔 주는 것이 DNS입니다. 답을 아는 서버는 한 곳이 아니라 여러 단계로 나뉘어 있고, 한 번 받은 답은 정해진 시간(TTL) 동안 캐시에 남아 다시 묻지 않습니다.</p>
-<p>일부만 실행으로 확인 · 127.0.0.1에 띄운 시험용 네임 서버와 리졸버로 서른두 가지 조합을 실제 DNS 메시지로 실행해 대조. 레코드의 풀이는 Node.js 24의 c-ares와 대조했고, 리졸버와 캐시의 동작은 RFC 1034와 1035의 절차를 재현한 것</p>
+<p>실행으로 대조 · 서른두 가지 조합을 실제 DNS 소프트웨어로 실행해 대조. 권한 있는 네임 서버는 BIND 9.20 네 개(시험용 루트, example., shop.example, cdn.example), 재귀 리졸버는 Unbound 1.25, PC의 캐시는 dnsmasq 2.92, 묻는 쪽은 Node.js 22. 리졸버의 tcpdump로 질문 횟수와 순서를 셈. 시간은 화면의 10분의 1로 줄여 실제로 기다림</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>DNS</dt>
@@ -90,7 +90,7 @@ shop.cdn.example.    300  IN  A      203.0.113.80
 import { Resolver } from 'node:dns/promises';
 console.log(await new Resolver().resolve4('shop.example', { ttl: true }));</pre>
 <h2>이 모형의 전제</h2>
-<p>127.0.0.1에 루트 서버, .example 서버, 권한 있는 네임 서버 둘, 재귀 리졸버 역할을 하는 시험용 프로그램을 띄워 실제 DNS 메시지를 주고받게 하고, 서른두 가지 조합의 답, 질문 횟수, 묻는 순서, 바꾼 값이 반영되는지를 대조했습니다. 외부 DNS에는 묻지 않았습니다. 다만 이 시험용 네임 서버와 리졸버, PC 쪽 캐시는 표준의 절차(RFC 1034 4.3.2절 네임 서버의 응답, 5.3.3절 리졸버의 절차, RFC 1035 6.1.3절 캐시의 TTL)를 따라 이 실습을 위해 만든 것입니다. 그래서 &quot;루트부터 차례로 묻는다&quot;, &quot;TTL 동안 캐시의 답을 쓴다&quot;, &quot;TTL이 지나도 위임 정보가 남아 있으면 권한 있는 네임 서버에 바로 묻는다&quot;는 동작은 표준의 절차를 재현해 확인한 것이고, 실제로 운영되는 리졸버 제품이나 운영체제의 캐시와 대조한 것은 아닙니다. 독립된 구현으로 확인한 부분은 레코드의 내용입니다. 조합마다 같은 질문을 Node.js 24의 dns.Resolver(c-ares)로도 보내, 시험용 서버의 응답을 c-ares가 풀이한 A, AAAA, CNAME, MX의 값이 같은지 대조했습니다. Node.js의 dns.Resolver는 스스로 캐시하지 않고 매번 다시 묻는다는 것도 확인했습니다. 시간은 실제로 기다려 만들었습니다. 실행에서는 레코드의 TTL을 4초로 두고 1.2초 뒤(TTL이 남음)와 5.2초 뒤(TTL이 지남)에 다시 물었으며, 화면의 300초, 120초, 400초, 위임 정보의 172800초는 같은 상황을 흔히 보는 크기의 숫자로 적은 예입니다. 레코드의 뜻은 RFC 1035 3.3절과 3.4.1절(A, CNAME, MX), RFC 3596(AAAA), CNAME을 만나면 진짜 이름으로 다시 찾는 것은 RFC 1034 3.6.2절을 따랐습니다. 실제 리졸버는 여러 루트 서버와 네임 서버 가운데 하나를 고르고, 질문에 이름의 일부만 실어 보내거나(RFC 9156) 없다는 답도 캐시하는 등 더 많은 일을 합니다. 브라우저와 운영체제가 TTL을 그대로 지키지 않고 더 짧게 또는 더 길게 기억하는 경우도 있습니다. 주소는 모두 문서용으로 예약된 대역입니다.</p>
+<p>실제 DNS 소프트웨어로 서른두 가지 조합을 모두 실행해 대조했습니다. Docker 네트워크 하나에 리눅스 컨테이너 넷을 두었습니다. 권한 있는 네임 서버 자리에는 BIND 9.20 네 개(루트 영역, example. 영역, shop.example 영역, cdn.example 영역을 각각 다른 주소에서 맡음)를, 재귀 리졸버 자리에는 Unbound 1.25를, PC의 캐시 자리에는 PC 컨테이너 안의 dnsmasq 2.92를 두었고, 묻는 쪽은 화면의 코드와 같은 Node.js 22의 dns.Resolver입니다. 나머지 하나는 리졸버에 dig로 직접 묻는 &quot;다른 사용자&quot;입니다. 루트 서버는 인터넷의 실제 루트 서버가 아니라 이 실행을 위해 만든 루트 영역이고, 리졸버에는 그 주소만 알려 주었습니다(root-hints). 외부 DNS에는 묻지 않았습니다. 조합마다 리졸버와 PC의 캐시를 새로 띄워 비우고, 리졸버가 루트 서버의 목록을 먼저 받아 두게 한 뒤(프라이밍) 시작했습니다. 리졸버 컨테이너의 tcpdump로 마지막 질문을 하는 동안 오간 DNS 메시지를 모두 잡아, PC가 리졸버에 물은 횟수, 리졸버가 어느 네임 서버에 무엇을 물었는지와 그 순서, 마지막 답에 권한 있는 답 표시(AA)가 있는지를 대조했습니다. 레코드를 바꾸는 조합은 권한 있는 네임 서버의 영역 파일을 고쳐 다시 읽게 했습니다. 시간은 화면의 10분의 1로 줄여 실제로 기다렸습니다. 레코드의 TTL은 30초, &quot;120초 전&quot;은 12초 전, &quot;400초 전&quot;은 40초 전이고, 위임 정보(NS)의 TTL은 172800초 그대로입니다. 캐시에서 나온 답의 남은 TTL은 18초(화면의 180초)였고, 권한 있는 네임 서버에서 방금 받은 답은 30초(화면의 300초)였습니다. 화면과 같게 하려고 바꾼 설정이 있습니다. Unbound의 qname-minimisation을 껐습니다. 기본값(켜짐, RFC 9156)에서도 질문 횟수와 순서는 같았지만, 리졸버가 루트 서버에는 example.만, .example 서버에는 shop.example만 물어 이름의 일부만 실어 보냈습니다. dnsmasq는 기본으로 MX를 캐시하지 않아서(같은 MX 질문을 두 번 하면 두 번 다 리졸버에 물었습니다) cache-rr=MX를 넣었습니다. 이 네트워크에는 IPv6가 없어 Unbound의 do-ip6를 껐고, DNSSEC 검증은 하지 않았습니다. 운영체제의 DNS 캐시는 운영체제마다 다릅니다(Windows의 DNS Client 서비스, 리눅스의 systemd-resolved 등). 여기서는 dnsmasq가 그 역할을 했습니다. 브라우저와 운영체제가 TTL을 그대로 지키지 않고 더 짧게 또는 더 길게 기억하는 경우도 있습니다. 레코드의 뜻은 RFC 1035 3.3절과 3.4.1절(A, CNAME, MX), RFC 3596(AAAA), CNAME을 만나면 진짜 이름으로 다시 찾는 것은 RFC 1034 3.6.2절, 리졸버의 절차는 RFC 1034 5.3.3절, 캐시의 TTL은 RFC 1035 6.1.3절을 따랐습니다. 실제 인터넷의 리졸버는 여러 루트 서버와 네임 서버 가운데 하나를 고르고 없다는 답도 캐시하는 등 더 많은 일을 합니다. 주소는 모두 문서용으로 예약된 대역입니다.</p>
 <p>앞 실습: <a href="../../lab/url/">URL의 구조</a> · 다음 실습: <a href="../../lab/subnet/">IP 주소와 서브넷</a></p>
   </div>
 
@@ -183,6 +183,6 @@ console.log(await new Resolver().resolve4('shop.example', { ttl: true }));</pre>
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=0dc11e33dd"></script>
+<script src="../../app.js?v=0a46dd6461"></script>
 </body>
 </html>

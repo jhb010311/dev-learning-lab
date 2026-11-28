@@ -1,1 +1,1 @@
-Lab.verify({ subnet: ['part', '주소 계산과 같은 네트워크 판단 일흔두 가지 조합을 Node.js 24의 net.BlockList와 두 가지 다른 계산으로 대조. NAT는 RFC 3022에 따른 설명'] });
+Lab.verify({ subnet: ['run', '일흔두 가지 조합을 실제 리눅스 커널(6.18)로 실행해 대조. 주소 계산은 ipcalc 1.0.3과 커널의 라우팅 표, 직접 전달과 게이트웨이 전달은 ip route get, ARP, 실제 TCP 연결이 도착한 곳으로, NAT는 iptables MASQUERADE를 둔 게이트웨이 컨테이너와 conntrack으로 확인'] });
