@@ -1,1 +1,1 @@
-Lab.verify({ webattack: ['part', 'Part of each of the three attacks was checked with SQLite, a browser, and a Spring Security server'] });
+Lab.verify({ webattack: ['run', 'For all eight combinations, the code on the screen was run on a Spring Boot 4.1.1, Spring Security 7.1.1, and Thymeleaf 3.1.5 server with MySQL 8.4 (Connector/J 9.7.0), attacked from Chrome 158 on this computer (run without a window), and checked (SQL, HTML, cookies, response status, and whether the transfer ran). Browser behavior was checked in Chrome only'] });
