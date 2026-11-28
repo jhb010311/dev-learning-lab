@@ -32,10 +32,8 @@
 
 | 표시 | 뜻 | 실습 수 |
 |---|---|---|
-| 실행으로 대조 | 같은 상황을 실제 프로그램(JDK, 스프링, Hibernate, MySQL, Redis 등)에서 실행한 결과와 조합마다 맞춰 봄 | 116 |
-| 일부만 실행으로 확인 | 원리나 일부 조합만 실행으로 확인함. 수치는 예시 | 20 |
-| 문서·표준 대조 | 공식 문서, 표준(RFC), 소스의 규칙을 옮김. 실행해 보지는 않음 | 15 |
-| 개념 모형 | 원리를 보이기 위한 모형. 수치는 예시 | 10 |
+| 실행으로 대조 | 같은 상황을 실제 프로그램(JDK, 스프링, Hibernate, MySQL, Redis, Kafka, nginx, 리눅스 커널, Chrome, 쿠버네티스 등)에서 실행한 결과와 조합마다 맞춰 봄 | 155 |
+| 일부만 실행으로 확인 | 일부 조합은 실행하지 못했거나, 실행 결과와 맞지 않음 | 6 |
 
 대조에 쓴 프로그램과 그 출력은 `verify/` 폴더에 있습니다. 틀린 내용을 발견하면 이슈로 알려 주세요.
 
@@ -115,10 +113,8 @@ For that reason, every lab states under its title what the model was checked aga
 
 | Label | Meaning | Labs |
 |---|---|---|
-| Checked against real execution | The same situation was run in real programs (the JDK, Spring, Hibernate, MySQL, Redis, and others) and compared for every combination of settings | 116 |
-| Partly checked against real execution | Only the principle or some combinations were checked by execution. The numbers are examples | 20 |
-| Checked against documentation and standards | Follows the rules in official documentation, standards (RFCs), and source code. Not executed | 15 |
-| Conceptual model | A model that shows the principle. The numbers are examples | 10 |
+| Checked against real execution | The same situation was run in real programs (the JDK, Spring, Hibernate, MySQL, Redis, Kafka, nginx, the Linux kernel, Chrome, Kubernetes, and others) and compared for every combination of settings | 155 |
+| Partly checked against real execution | Some combinations could not be run, or did not match the execution results | 6 |
 
 The programs used for checking, and their output, are in the `verify/` folder.
 The English edition is a translation of the Korean edition; its terms were checked against official documentation and specifications (the list is in `src/en/termbase/`).
