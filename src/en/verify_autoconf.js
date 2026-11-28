@@ -1,1 +1,1 @@
-Lab.verify({ autoconf: ['doc', 'The official Spring Boot documentation'] });
+Lab.verify({ autoconf: ['run', 'The configurations on the screen (a classpath with only the jars of the starters, application.yml, MyConfig) were started with Spring Boot 4.1.1 using --debug, and all 64 combinations were checked against the condition evaluation report and the registered beans (MySQL 8.4.11)'] });

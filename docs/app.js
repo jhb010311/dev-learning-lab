@@ -1832,7 +1832,7 @@ Lab.register({
     P.size(680, y + 44 + 34 + 16);
     P.note('빨간 점선은 가는 도중에 사라진 요청이나 응답입니다. 맨 아래 상자는 DB에 남은 주문입니다.');
   },
-  assume: '멱등성의 정의는 HTTP 표준(RFC 9110)을 따랐습니다. 같은 요청을 여러 번 보냈을 때 서버에 의도한 효과가 한 번 보낸 것과 같으면 멱등이며, GET·HEAD·OPTIONS·TRACE(안전한 메서드)와 PUT·DELETE가 여기에 속합니다. POST와 PATCH는 표준상 멱등이 보장되지 않습니다(PATCH는 내용에 따라 멱등하게 설계할 수도 있습니다). Idempotency-Key 헤더는 결제 API 등에서 널리 쓰이는 관례이며, 아직 표준으로 확정된 것은 아닙니다.',
+  assume: '멱등성의 정의는 HTTP 표준(RFC 9110)을 따랐습니다. 같은 요청을 여러 번 보냈을 때 서버에 의도한 효과가 한 번 보낸 것과 같으면 멱등이며, GET·HEAD·OPTIONS·TRACE(안전한 메서드)와 PUT·DELETE가 여기에 속합니다. POST와 PATCH는 표준상 멱등이 보장되지 않습니다(PATCH는 내용에 따라 멱등하게 설계할 수도 있습니다). Idempotency-Key 헤더는 결제 API 등에서 널리 쓰이는 관례이며, 아직 표준으로 확정된 것은 아닙니다. 아흔 가지 조합(요청 다섯 가지, 유실 세 가지, 사라지는 횟수 1~3번, 멱등키를 보내는지)을 모두 실제로 실행해 화면과 대조했습니다. 화면의 요청을 curl 8.22.0으로 스프링 부트 4.1.1 서버(스프링 MVC, 내장 톰캣, 주문은 H2 메모리 DB)에 보냈고, curl은 3초 안에 응답이 없으면 같은 요청을 다시 보내게 했습니다(--max-time 3 --retry). 유실은 서버 쪽 리눅스 커널의 방화벽(iptables 1.8.13)이 처음 몇 개의 연결에서 요청 또는 응답을 실은 패킷을 실제로 버리게 해서 만들었습니다. 보낸 횟수는 서버가 받은 연결 수로, 서버가 실행한 횟수와 요청마다의 응답은 서버의 기록으로, 서버 상태는 DB에 남은 주문으로 확인했습니다. 서버의 주문 처리와 멱등키 처리(처음 보는 키면 처리하고 응답을 저장, 이미 본 키면 저장해 둔 응답을 돌려줌)는 화면의 설명대로 예시로 만든 컨트롤러입니다. 같은 키의 요청이 동시에 들어오는 경우와 키를 얼마 동안 보관하는지는 다루지 않았습니다. 클라이언트와 서버는 한 PC의 Docker 네트워크 안에 둔 리눅스 컨테이너입니다.',
 });
 
 Lab.register({
@@ -4032,13 +4032,13 @@ Lab.register({
       push('답이 없음: 연결 요청에 수락도 거절도 돌아오지 않습니다. 상대 장비가 꺼져 있거나 중간의 방화벽이 요청을 말없이 버릴 때 이렇게 됩니다. 스레드는 답을 기다리며 멈춰 있습니다.');
       if (rt) st.rtS = '연결이 안 돼 시작하지 못함';
       if (ct) {
-        st.conn = 'timeout'; st.waited = '2초'; st.ctS = '2초가 지나 기다림을 끊음'; st.ctK = 'bad'; wait = '2초'; ms = 200; cause = 'SocketTimeoutException';
+        st.conn = 'timeout'; st.waited = '2초'; st.ctS = '2초가 지나 기다림을 끊음'; st.ctK = 'bad'; wait = '2초'; ms = 2000; cause = 'SocketTimeoutException';
         finish('연결하지 못함 (연결 타임아웃)', 'ResourceAccessException');
         push('연결 타임아웃(2초): 2초가 지나도록 연결이 맺어지지 않았습니다. 기다림을 끊고 ResourceAccessException을 던집니다(원인은 SocketTimeoutException). 스레드는 2초 만에 풀려납니다.' + (rt ? ' 읽기 타임아웃은 연결이 맺어진 뒤에야 재기 시작하므로 이번에는 쓰이지 않았습니다.' : ''));
       } else {
         st.conn = 'osfail'; st.waited = '운영체제가 포기할 때까지'; wait = '운영체제가 포기할 때까지'; ms = -1; cause = 'ConnectException';
         finish('연결하지 못함 (운영체제가 포기)', 'ResourceAccessException');
-        push('연결 타임아웃 없음: 기다림을 끊어 줄 것이 없습니다.' + (rt ? ' 읽기 타임아웃(3초)은 연결이 맺어진 뒤 응답을 기다릴 때만 재므로 여기서는 소용이 없습니다.' : '') + ' 스레드는 운영체제가 연결을 포기할 때까지 묶여 있다가, 그제야 ResourceAccessException을 받습니다(원인은 ConnectException). 대조한 PC(윈도우 11)에서는 약 21초가 걸렸고, 이 시간은 운영체제와 그 설정에 따라 다릅니다.', 'bad');
+        push('연결 타임아웃 없음: 기다림을 끊어 줄 것이 없습니다.' + (rt ? ' 읽기 타임아웃(3초)은 연결이 맺어진 뒤 응답을 기다릴 때만 재므로 여기서는 소용이 없습니다.' : '') + ' 스레드는 운영체제가 연결을 포기할 때까지 묶여 있다가, 그제야 ResourceAccessException을 받습니다(원인은 ConnectException). 대조한 리눅스 환경에서는 약 135초가 걸렸고, 이 시간은 운영체제와 그 설정에 따라 다릅니다.', 'bad');
       }
     } else {
       st.conn = 'ok'; if (ct) { st.ctS = '연결이 맺어져 역할이 끝남'; st.ctK = 'plain'; }
@@ -4048,13 +4048,13 @@ Lab.register({
       push('GET /payments/1 전송: 맺어진 연결로 요청을 보내고 응답을 기다립니다.' + (rt ? ' 읽기 타임아웃 3초를 이때부터 잽니다.' : ' 읽기 타임아웃은 정하지 않았습니다.'));
 
       if (S === 'slow' && rt) {
-        st.waited = '3초'; st.rtS = '3초가 지나 기다림을 끊음'; st.rtK = 'bad'; st.resp = 'none'; wait = '3초'; ms = 300; cause = 'SocketTimeoutException';
+        st.waited = '3초'; st.rtS = '3초가 지나 기다림을 끊음'; st.rtK = 'bad'; st.resp = 'none'; wait = '3초'; ms = 3000; cause = 'SocketTimeoutException';
         finish('응답을 받지 못함 (읽기 타임아웃)', 'ResourceAccessException');
         push('읽기 타임아웃(3초): 3초가 지나도록 응답이 오지 않았습니다. 기다림을 끊고 ResourceAccessException을 던집니다(원인은 SocketTimeoutException). 스레드는 3초 만에 풀려납니다.');
         st.srv = '요청을 끝까지 처리함 (10초 뒤)';
         push('결제 서버 쪽: 호출한 쪽이 포기한 것을 모르고 요청을 계속 처리해 10초 뒤에 끝냅니다. 타임아웃은 "응답을 받지 못했다"는 뜻이지 "처리되지 않았다"는 뜻이 아닙니다.');
       } else if (S === 'slow') {
-        st.waited = '10초'; wait = '10초'; ms = 1000; status = '200';
+        st.waited = '10초'; wait = '10초'; ms = 10000; status = '200';
         push('읽기 타임아웃 없음: 기다림을 끊어 줄 것이 없습니다.' + (ct ? ' 연결 타임아웃(2초)은 연결이 맺어질 때 역할이 끝났으므로 여기서는 소용이 없습니다.' : '') + ' 스레드는 응답이 올 때까지 10초 동안 묶여 있습니다.', 'bad');
         st.resp = '200'; st.srv = '처리를 끝내고 응답함';
         finish('200 응답을 받음', '없음');
@@ -4103,7 +4103,7 @@ Lab.register({
     P.box('out', 16, 182, 648, 58, { cls: !s.result ? 'ghost' : s.ex === '없음' ? 'good' : 'bad', title: '호출한 코드가 받은 것', sub: s.result ? [s.result, '예외: ' + s.ex] : ['아직 결과가 없음', ' '], right: s.result ? '기다림: ' + s.waited : '' });
     P.note('연결 타임아웃은 "1. 연결"이 맺어질 때까지만, 읽기 타임아웃은 "2. 요청"을 보낸 뒤 응답을 기다리는 동안만 시간을 잽니다.');
   },
-  assume: '스물네 가지 조합을 모두 스프링 프레임워크 7.0.9의 RestClient(요청 팩토리는 SimpleClientHttpRequestFactory, JDK 21)로 실제 호출해, 결과와 예외의 종류, 예외의 원인, 기다린 시간, 상대 서버가 요청을 처리했는지가 화면과 일치하는 것을 확인했습니다. 상대 서버는 같은 PC의 127.0.0.1에 띄운 스프링 부트 4.1.1 서버(내장 톰캣)이고, 일부러 늦게 응답하는 주소를 두었습니다. 화면의 시간은 예시입니다. 실제 대조는 100분의 1로 줄여(연결 타임아웃 200ms, 읽기 타임아웃 300ms, 느린 응답 1000ms) 실행했고, 기다린 시간이 그 비율대로 나오는지 보았습니다. "연결 거절"은 아무 프로그램도 듣지 않는 127.0.0.1의 포트로 확인했습니다. "연결 요청에 답이 없음"은 127.0.0.1로는 만들 수 없어서, 문서용으로 예약되어 어느 장비에도 배정되지 않는 주소 192.0.2.1(RFC 5737)로 확인했습니다. 이 네 조합은 PC가 놓인 네트워크에 따라 결과가 다를 수 있습니다(네트워크가 끊겨 있으면 곧바로 실패합니다). 연결 타임아웃이 없을 때 운영체제가 포기하기까지 걸린 약 21초는 윈도우 11에서 본 값이며, 운영체제와 설정에 따라 다릅니다. 타임아웃을 정하지 않으면 제한 없이 기다린다는 것은 java.net.URLConnection 문서(타임아웃 0은 무한)에 따른 것이고, 실행으로는 응답이 올 때까지 기다리는 것까지만 확인했습니다. 읽기 타임아웃은 응답 전체에 걸리는 시간이 아니라 데이터가 오지 않는 채로 기다리는 시간의 한도라서, 조금씩 계속 오는 응답에는 걸리지 않을 수 있습니다(같은 문서 기준이며 실행으로 확인하지 않았습니다). 타임아웃을 정하는 방법과 기본값은 요청 팩토리의 종류에 따라 다릅니다. 대조는 호출 하나씩으로 했으므로, 요청이 몰려 스레드 풀이 바닥나는 상황은 실행으로 확인하지 않았습니다. 호출할 때마다 연결을 새로 맺는 경우로 단순화했고, 연결을 재사용하는 커넥션 풀과 그 대기 시간, 재시도, 서킷 브레이커는 다루지 않았습니다.',
+  assume: '스물네 가지 조합을 모두 화면의 코드 그대로(스프링 프레임워크 7.0.9의 RestClient, 요청 팩토리는 SimpleClientHttpRequestFactory, 연결 타임아웃 2초와 읽기 타임아웃 3초) 실제로 호출해, 결과와 예외의 종류, 예외의 원인, 기다린 시간, 상대 서버가 요청을 처리했는지가 화면과 일치하는 것을 확인했습니다. 호출하는 쪽과 상대 서버는 한 PC의 Docker 네트워크 안에 둔 리눅스 컨테이너입니다(자바 21, 리눅스 커널 6.18). 상대 서버는 스프링 부트 4.1.1 서버(내장 톰캣)이고, "느림"은 요청을 받고 10초 뒤에 응답하게 했습니다. "연결 거절"은 켜져 있지만 그 포트에서 듣는 프로그램이 없는 컨테이너로, "연결 요청에 답이 없음"은 같은 서버가 떠 있지만 방화벽(iptables 1.8.13)이 그 포트로 오는 패킷을 말없이 버리게 한 컨테이너로 확인했습니다. 화면의 "곧바로"는 실제로는 모두 1초 안쪽이었습니다(가장 긴 것이 0.6초. 조합마다 자바 프로세스를 새로 띄워서, 처음 실행하는 코드를 준비하는 시간이 들어 있습니다). 연결 타임아웃이 없을 때 운영체제가 포기하기까지 걸린 약 135초는 이 리눅스 환경에서 잰 값이며, 운영체제와 설정에 따라 다릅니다(윈도우 11에서 어느 장비에도 배정되지 않는 주소 192.0.2.1로 호출했을 때는 약 21초였는데, 이 값은 PC가 놓인 네트워크에 따라 달라질 수 있어 대조에는 쓰지 않았습니다). 타임아웃을 정하지 않으면 제한 없이 기다린다는 것은, 그때 연결에 들어가는 타임아웃 값이 0인 것까지를 실행으로 확인했고, 0이 제한 없음을 뜻한다는 것은 java.net.URLConnection 문서에 따랐습니다. 실행으로는 10초 뒤에 오는 응답까지 기다리는 것을 보았습니다. 읽기 타임아웃은 응답 전체에 걸리는 시간이 아니라 데이터가 오지 않는 채로 기다리는 시간의 한도입니다. 1초마다 조금씩 6초에 걸쳐 오는 응답은 읽기 타임아웃 3초로도 끝까지 받는 것을 확인했습니다. 요청이 몰려 스레드가 모두 묶이는 상황은, 톰캣의 작업 스레드를 2개로 줄인 주문 서버에 결제 요청 2건을 먼저 보내고 0.5초 뒤에 결제와 관계없는 요청을 보내 확인했습니다. 그 요청은 읽기 타임아웃이 없으면 약 9.5초 뒤에, 3초로 정하면 약 2.5초 뒤에 답을 받았습니다. 타임아웃을 정하는 방법과 기본값은 요청 팩토리의 종류에 따라 다릅니다. 호출할 때마다 연결을 새로 맺는 경우로 단순화했고(대조할 때도 연결을 다시 쓰지 않게 했습니다), 연결을 재사용하는 커넥션 풀과 그 대기 시간, 재시도, 서킷 브레이커는 다루지 않았습니다.',
 });
 
 Lab.register({
@@ -22504,7 +22504,7 @@ Lab.register({
     for (var r = 0; r < c.n; r++) {
       var at = Math.round(r * 0.1 * 10) / 10, cn = conns.reduce(function (a, b) { return b.free < a.free ? b : a; }), start = Math.max(at, cn.free), rq = { id: r + 1, at: at };
       reqs.push(rq);
-      if (start - at > T + 1e-9) { rq.fail = at + T; ev.push({ t: at + T, k: 'bad', s: fmt(at + T) + '초: 요청 ' + rq.id + '번이 커넥션을 5초 동안 기다렸지만 얻지 못했습니다. "Connection is not available, request timed out" 예외로 실패합니다.' }); if (at < cn.free) ev.push({ t: at, s: fmt(at) + '초: 요청 ' + rq.id + ' 도착. 커넥션 ' + c.pool + '개가 모두 사용 중이라 기다립니다.' }); continue; }
+      if (start - at > T - 1e-9) { rq.fail = at + T; ev.push({ t: at + T, k: 'bad', s: fmt(at + T) + '초: 요청 ' + rq.id + '번이 커넥션을 5초 동안 기다렸지만 얻지 못했습니다. "Connection is not available, request timed out" 예외로 실패합니다.' }); if (at < cn.free) ev.push({ t: at, s: fmt(at) + '초: 요청 ' + rq.id + ' 도착. 커넥션 ' + c.pool + '개가 모두 사용 중이라 기다립니다.' }); continue; }
       rq.start = start; rq.dbEnd = start + q; rq.rel = start + hold; rq.done = start + q + ext; rq.conn = cn.id; cn.free = rq.rel; cn.segs.push(rq);
       if (start > at + 1e-9) ev.push({ t: at, s: fmt(at) + '초: 요청 ' + rq.id + ' 도착. 커넥션 ' + c.pool + '개가 모두 사용 중이라 기다립니다.' });
       ev.push({ t: start, s: fmt(start) + '초: 요청 ' + rq.id + '번이 커넥션 ' + cn.id + '번을 빌려 DB 작업을 시작합니다.' + (start > at + 1e-9 ? ' ' + fmt(start - at) + '초를 기다렸습니다.' : '') });
@@ -22554,7 +22554,7 @@ Lab.register({
     P.box('fl', 346, H + 30, 318, 34, { cls: failed.length ? 'bad' : 'ghost', title: '커넥션을 못 얻어 실패', right: failed.length + '건' });
     P.note('번호 상자가 요청입니다. 노란 커넥션은 DB 작업 중이고, 빨간 커넥션은 DB 작업이 끝났는데도 외부 응답을 기다리며 붙잡혀 있는 것입니다. 빨간 커넥션이 많을수록 왼쪽 대기 줄이 길어집니다.');
   },
-  assume: '요청은 0.1초 간격으로 들어오고, 요청을 처리할 서버 스레드는 충분하다고 가정했습니다(톰캣 기본 200개). 커넥션을 얻지 못하고 기다리는 한도는 5초로 고정했습니다(HikariCP의 기본값은 30초입니다). OSIV가 켜져 있을 때 커넥션은 처음 DB에 접근하는 순간 빌려서 응답이 끝날 때 돌려준다고 보았고, 이것은 Hibernate가 스프링 환경에서 커넥션을 세션이 닫힐 때까지 유지하는 기본 동작에 따른 것입니다. 숫자는 관계를 보이기 위한 모형이며 실제 측정값이 아닙니다.',
+  assume: '요청은 0.1초 간격으로 들어오고, 요청을 처리할 서버 스레드는 충분하다고 가정했습니다(톰캣 기본 200개). 커넥션을 얻지 못하고 기다리는 한도는 5초로 고정했습니다(HikariCP의 기본값은 30초입니다). 216가지 조합(풀 1·3·10개, 요청 1·8·20건, DB 작업 세 가지, 외부 호출 네 가지, OSIV 켬과 끔)을 모두 실제로 실행해 대조했습니다. 풀 크기와 요청 수의 그 사이 값은 실행하지 않았습니다. 화면의 application.yml과 컨트롤러 메서드로 스프링 부트 4.1.1 애플리케이션(Hibernate 7.4.5, HikariCP 7.0.2, 내장 톰캣)을 띄워 MySQL 8.4.11에 연결하고, 요청을 0.1초 간격으로 보내면서 HikariCP가 알려 주는 값(커넥션을 기다린 시간, 쥐고 있던 시간, 시간 초과)을 요청마다 기록했습니다. 성공 건수와 시간 초과 건수는 216가지 모두 화면과 같았습니다. 요청 하나하나의 결과와 시간(기다린 시간과 응답까지 걸린 시간이 0.15초 안)까지 화면과 같았던 조합은 211가지입니다. 나머지 다섯 가지에서는 대기 시간이 한도 5초에서 0.1초 안쪽인 요청의 성공과 실패가 화면과 뒤바뀌거나(두 가지), 나중에 온 요청이 먼저 커넥션을 얻거나(한 가지), 처리가 수십에서 수백 ms 늦어졌습니다(두 가지). 화면은 먼저 온 요청이 먼저 커넥션을 얻는다고 보고 계산하지만, 실제 풀은 그 순서를 엄격히 지키지는 않았습니다. OSIV를 켜면 커넥션을 응답이 끝날 때 돌려주고 끄면 트랜잭션이 끝날 때 돌려주는 것, 끈 상태에서 컨트롤러가 지연 로딩으로 둔 연관 엔티티에 접근하면 LazyInitializationException이 나는 것은 실행으로 확인했습니다. 화면의 시간은 설정값(도착 간격, DB 작업 시간, 외부 호출 시간, 한도 5초)에서 계산한 것입니다. 대조할 때 DB 작업은 트랜잭션 안의 select sleep으로, 외부 호출은 정해진 시간 뒤에 응답하는 다른 HTTP 서버를 RestClient로 부르는 것으로 만들었고, 둘 다 정해진 시간에 맞춰 끝나게 했습니다. 그래도 커넥션을 쥐는 시간은 화면보다 평균 2.4ms 길었습니다. 그래서 대기 시간이 한도 5초에 딱 닿는 요청은 실제로는 스물일곱 번 가운데 스물여섯 번 커넥션을 얻지 못했고, 화면도 실패로 계산합니다. 대기 시간이 한도에 0.1초 못 미치는 요청은 대부분 커넥션을 얻었습니다(한도까지 남은 시간이 가장 짧았던 것은 64ms). 이런 경계에 걸친 요청의 성공과 실패는 수십 ms의 차이로 갈리므로 실행마다 달라질 수 있습니다. 그림과 단계 글의 커넥션 번호는 구분하려고 붙인 것입니다. 풀을 늘리면 DB 쪽에서 연결끼리 경쟁해 느려진다는 것은 실행으로 확인한 것이 아니라 널리 알려진 설명을 따랐습니다(대조한 MySQL이 받는 연결 수의 한도 max_connections는 151이었습니다). 요청을 보내는 쪽, 애플리케이션, DB는 한 PC의 리눅스 컨테이너에서 실행했습니다(자바 21).',
 });
 
 Lab.register({
@@ -27066,7 +27066,7 @@ Lab.register({
   id: 'autoconf', nav: '스프링 부트 자동 설정', cat: '스프링', mode: 'step',
   title: '의존성만 추가했는데 왜 빈이 생기나',
   why: '스프링만 쓸 때는 DataSource, EntityManagerFactory, 트랜잭션 매니저 같은 빈을 설정 클래스나 XML로 직접 등록하고 DispatcherServlet도 web.xml 같은 곳에 직접 등록해야 해서, 프로젝트마다 거의 같은 설정을 되풀이했다. 스프링 부트의 자동 설정은 이런 설정을 라이브러리 쪽에 미리 만들어 두고 조건이 맞을 때만 적용해서, 개발자는 바꿀 부분만 직접 등록하게 한다.',
-  use: '@SpringBootApplication을 붙인 애플리케이션은 모두 이 기능으로 기본 빈을 받는다. 스타터를 추가하고 접속 주소만 적으면 커넥션 풀, JPA, 내장 톰캣이 준비되고, 기본값과 다르게 쓰고 싶은 것은 application.yml의 설정값으로 바꾸거나 DataSource, JsonMapper 같은 빈을 @Bean으로 직접 등록한다. 여러 프로젝트가 함께 쓰는 사내 라이브러리를 만들 때 자기만의 자동 설정을 만들어 넣기도 한다.',
+  use: '@SpringBootApplication을 붙인 애플리케이션은 모두 이 기능으로 기본 빈을 받는다. 스타터를 추가하고 DB 접속 주소와 계정만 적으면 커넥션 풀, JPA, 내장 톰캣이 준비되고, 기본값과 다르게 쓰고 싶은 것은 application.yml의 설정값으로 바꾸거나 DataSource, JsonMapper 같은 빈을 @Bean으로 직접 등록한다. 여러 프로젝트가 함께 쓰는 사내 라이브러리를 만들 때 자기만의 자동 설정을 만들어 넣기도 한다.',
   intro: '스프링 부트는 애플리케이션이 뜰 때 미리 준비된 설정 클래스들을 하나씩 살펴보며 "이 조건이 맞으면 이 빈을 등록한다"를 판단합니다. 조건은 주로 클래스패스에 어떤 라이브러리가 있는지와 개발자가 같은 빈을 직접 등록했는지입니다.',
   terms: ['Spring Boot 자동 설정(Auto-configuration)', '스타터(Starter)', '내장 서버', '@Configuration과 @Bean', '컴포넌트 스캔'], ranks: ['boot', 'bean', 'di'],
   controls: [
@@ -27074,12 +27074,12 @@ Lab.register({
     { id: 'myOm', label: 'JsonMapper 빈을 직접 등록했다', type: 'check', value: false, show: function (c) { return c.web; } },
     { id: 'jpa', label: 'spring-boot-starter-data-jpa 의존성', type: 'check', value: true },
     { id: 'db', label: 'DB 드라이버', type: 'select', value: 'mysql', options: [['h2', 'H2 (내장형 DB)'], ['mysql', 'MySQL 드라이버']], show: function (c) { return c.jpa; } },
-    { id: 'url', label: 'spring.datasource.url을 설정했다', type: 'check', value: true, show: function (c) { return c.jpa; } },
+    { id: 'url', label: 'spring.datasource.url을 설정했다 (MySQL은 계정도 함께)', type: 'check', value: true, show: function (c) { return c.jpa; } },
     { id: 'myDs', label: 'DataSource 빈을 직접 등록했다', type: 'check', value: false, show: function (c) { return c.jpa; } },
   ],
   presets: [
-    { t: '처음 설정으로', q: '웹과 JPA 스타터에 MySQL 드라이버와 spring.datasource.url만 두고 기동하면 어떤 빈이 생기나', d: '웹과 JPA 스타터. 직접 등록한 빈 없이 필요한 빈이 모두 생깁니다.', v: { web: true, myOm: false, jpa: true, db: 'mysql', url: true, myDs: false } },
-    { t: 'DB 주소를 빼먹으면', q: 'spring.datasource.url 설정을 빼면', d: 'MySQL 드라이버인데 접속 주소가 없습니다. 기동에 실패합니다.', v: { web: true, myOm: false, jpa: true, db: 'mysql', url: false, myDs: false } },
+    { t: '처음 설정으로', q: '웹과 JPA 스타터에 MySQL 드라이버를 두고 접속 주소와 계정만 설정해 기동하면 어떤 빈이 생기나', d: '웹과 JPA 스타터. 직접 등록한 빈 없이 필요한 빈이 모두 생깁니다.', v: { web: true, myOm: false, jpa: true, db: 'mysql', url: true, myDs: false } },
+    { t: 'DB 주소를 빼먹으면', q: 'spring.datasource.url과 계정 설정을 빼면', d: 'MySQL 드라이버인데 접속 주소가 없습니다. 기동에 실패합니다.', v: { web: true, myOm: false, jpa: true, db: 'mysql', url: false, myDs: false } },
     { t: 'H2라면 주소가 없어도', q: 'DB 드라이버를 내장형 DB인 H2로 바꾸고 spring.datasource.url 설정을 빼면', d: '내장형 DB를 발견하면 메모리 DB를 알아서 만들어 줍니다.', v: { web: true, myOm: false, jpa: true, db: 'h2', url: false, myDs: false } },
     { t: 'DataSource를 직접 등록하면', q: 'DataSource 빈을 직접 등록하면', d: '자동 설정이 물러나고 내가 만든 것을 씁니다.', v: { web: true, myOm: false, jpa: true, db: 'mysql', url: true, myDs: true } },
     { t: 'JsonMapper를 직접 등록하면', q: 'JsonMapper 빈을 직접 등록하면', d: '부트가 만들어 주던 JsonMapper는 등록되지 않습니다.', v: { web: true, myOm: true, jpa: true, db: 'mysql', url: true, myDs: false } },
@@ -27090,8 +27090,8 @@ Lab.register({
     if (c.web) dep.push("    implementation 'org.springframework.boot:spring-boot-starter-webmvc'");
     if (c.jpa) { dep.push("    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'"); dep.push(c.db === 'h2' ? "    runtimeOnly 'com.h2database:h2'" : "    runtimeOnly 'com.mysql:mysql-connector-j'"); }
     var s = '// build.gradle\ndependencies {\n' + (dep.length ? dep.join('\n') : "    implementation 'org.springframework.boot:spring-boot-starter'") + '\n}\n';
-    if (c.jpa && c.url) s += '\n# application.yml\nspring.datasource.url: jdbc:' + (c.db === 'h2' ? 'h2:mem:shop' : 'mysql://localhost:3306/shop') + '\n';
-    if ((c.jpa && c.myDs) || (c.web && c.myOm)) s += '\n// MyConfig.java (예시로 만든 설정 클래스, import는 생략)\n@Configuration\nclass MyConfig {\n' + (c.jpa && c.myDs ? '    @Bean DataSource dataSource() {\n        HikariDataSource ds = new HikariDataSource();\n        ds.setJdbcUrl("jdbc:' + (c.db === 'h2' ? 'h2:mem:shop' : 'mysql://localhost:3306/shop') + '");\n        return ds;\n    }\n' : '') + (c.web && c.myOm ? '    @Bean JsonMapper jsonMapper() { return JsonMapper.builder().build(); }\n' : '') + '}\n';
+    if (c.jpa && c.url) s += '\n# application.yml\nspring.datasource.url: jdbc:' + (c.db === 'h2' ? 'h2:mem:shop\n' : 'mysql://localhost:3306/shop\nspring.datasource.username: shop\nspring.datasource.password: shop1234\n');
+    if ((c.jpa && c.myDs) || (c.web && c.myOm)) s += '\n// MyConfig.java (예시로 만든 설정 클래스, import는 생략)\n@Configuration\nclass MyConfig {\n' + (c.jpa && c.myDs ? '    @Bean DataSource dataSource() {\n        HikariDataSource ds = new HikariDataSource();\n        ds.setJdbcUrl("jdbc:' + (c.db === 'h2' ? 'h2:mem:shop");\n' : 'mysql://localhost:3306/shop");\n        ds.setUsername("shop");\n        ds.setPassword("shop1234");\n') + '        return ds;\n    }\n' : '') + (c.web && c.myOm ? '    @Bean JsonMapper jsonMapper() { return JsonMapper.builder().build(); }\n' : '') + '}\n';
     return s + '\n// DataSourceAutoConfiguration에 붙은 조건 (필요한 부분만 남김)\n// @ConditionalOnClass({DataSource.class, EmbeddedDatabaseType.class})\n//   DataSource는 JDK 표준이라 늘 있으므로, spring-jdbc가 있는지를 가름\n// @ConditionalOnMissingBean({DataSource.class, XADataSource.class})\n//   직접 등록한 DataSource가 없을 때만 풀을 만듦 (중첩 설정 클래스에 붙음)';
   },
   label: function (c) { return (c.web ? 'web' + (c.myOm ? '(JsonMapper 직접)' : '') : '') + (c.web && c.jpa ? ' + ' : '') + (c.jpa ? 'jpa·' + c.db + (c.url ? '' : '·주소 없음') + (c.myDs ? '(DataSource 직접)' : '') : '') || '스타터 없음'; },
@@ -27108,8 +27108,8 @@ Lab.register({
     } else { row('내장 서버 / MVC 설정', '자동 설정 모듈이 클래스패스에 없음', '목록에 없음', ''); push('웹 관련 자동 설정: 내장 톰캣과 스프링 MVC의 자동 설정은 web 스타터가 가져오는 모듈(spring-boot-tomcat, spring-boot-webmvc)에 있습니다. 스타터를 빼면 이 자동 설정들은 목록에 아예 없어서 평가되지도 않습니다. 웹 서버 없이 뜨는 애플리케이션이 됩니다.', ''); }
     if (c.jpa) {
       if (c.myDs) { row('DataSource 설정', '직접 등록한 DataSource 있음', '물러남 → 내가 만든 DataSource 사용', 'hot'); push('DataSource 자동 설정: "DataSource 빈이 없을 때만" 조건에 걸려 물러납니다. 내가 등록한 DataSource가 쓰입니다. spring.datasource.* 설정값은 이 빈에 자동으로 적용되지 않습니다.', ''); }
-      else if (c.url) { row('DataSource 설정', 'spring-jdbc 있음, 접속 주소 있음', 'HikariCP 커넥션 풀(DataSource) 등록', 'good'); push('DataSource 자동 설정: spring-jdbc의 클래스가 있고 직접 등록한 DataSource가 없습니다. 설정의 접속 주소로 HikariCP 커넥션 풀을 만들어 등록합니다.', 'good'); }
-      else if (c.db === 'h2') { row('DataSource 설정', '접속 주소 없음, 내장형 DB(H2) 발견', '메모리 DB용 DataSource 등록', 'good'); push('DataSource 자동 설정: 접속 주소가 없지만 클래스패스에 내장형 DB인 H2가 있습니다. 메모리 안에 임시 DB를 만들어 연결하는 DataSource를 등록합니다. 테스트나 예제에서 설정 없이 DB를 쓸 수 있는 이유입니다.', 'good'); }
+      else if (c.url) { row('DataSource 설정', 'spring-jdbc 있음, 접속 주소 있음', 'HikariCP 커넥션 풀(DataSource) 등록', 'good'); push('DataSource 자동 설정: spring-jdbc의 클래스가 있고 직접 등록한 DataSource가 없습니다. 설정에 적은 접속 정보로 HikariCP 커넥션 풀을 만들어 등록합니다.', 'good'); }
+      else if (c.db === 'h2') { row('DataSource 설정', '접속 주소 없음, 내장형 DB(H2) 발견', '메모리 DB용 DataSource 등록', 'good'); push('DataSource 자동 설정: 접속 주소가 없지만 클래스패스에 내장형 DB인 H2가 있습니다. 메모리 안에 임시 DB를 만들어 연결하는 DataSource(이것도 HikariCP 커넥션 풀)를 등록합니다. 테스트나 예제에서 설정 없이 DB를 쓸 수 있는 이유입니다.', 'good'); }
       else { failed = true; row('DataSource 설정', '접속 주소 없음, 내장형 DB도 없음', '실패: Failed to configure a DataSource', 'bad'); push('DataSource 자동 설정: DataSource를 만들어야 하는데 접속 주소가 없고, 대신 쓸 내장형 DB도 없습니다. "Failed to configure a DataSource: \'url\' attribute is not specified" 오류와 함께 기동이 실패합니다.', 'bad'); }
       if (!failed) { row('JPA(Hibernate) 설정', 'DataSource 빈 있음, Hibernate 있음', 'EntityManagerFactory, 트랜잭션 매니저 등록', 'good'); push('JPA 자동 설정: 앞에서 준비된 DataSource를 사용해 EntityManagerFactory와 JPA용 트랜잭션 매니저를 등록합니다. 자동 설정끼리도 순서가 있어서, DataSource가 먼저 준비된 뒤에 평가됩니다.', 'good');
         row('Spring Data JPA 설정', 'JpaRepository 클래스 있음, DataSource 빈 있음', '리포지토리 구현체 등록', 'good'); push('Spring Data JPA 자동 설정: JpaRepository를 상속한 인터페이스를 찾아 구현 객체를 만들어 빈으로 등록합니다.', 'good'); }
@@ -27124,7 +27124,7 @@ Lab.register({
     if (rows.length) H.table(v, ['자동 설정', '조건 평가', '결과'], rows, '자동 설정 조건 평가'); else H.text(v, '애플리케이션이 시작되면 조건 평가 결과가 쌓입니다.');
     H.text(v, '초록은 자동으로 등록됨, 노랑은 내가 등록한 빈이 있어 자동 설정이 물러남, 빨강은 실패입니다.');
   },
-  assume: '자동 설정 가운데 대표적인 몇 개만 골라 단순화했습니다. 실제 클래스 이름과 조건은 더 세분돼 있습니다(예: DataSourceAutoConfiguration, JacksonAutoConfiguration, HibernateJpaAutoConfiguration). 조건의 의미와 "직접 등록한 빈이 있으면 물러난다"는 원칙은 스프링 부트 공식 문서의 설명을 따랐습니다. 의존성 이름은 스프링 부트 4 기준입니다(3까지는 웹 스타터의 이름이 spring-boot-starter-web이었습니다). 검증 환경의 스프링 부트 4.1.1 jar를 열어 세어 보니, spring-boot-autoconfigure jar의 자동 설정 목록(AutoConfiguration.imports)에는 12개만 있고 나머지는 spring-boot-jdbc, spring-boot-webmvc처럼 기술마다 나뉜 모듈에 있었습니다. 웹 MVC, JPA, 시큐리티, AspectJ 스타터를 둔 클래스패스에서 모두 합치면 57개였습니다. 코드 칸의 DataSource 자동 설정 조건과 JMX 자동 설정의 조건(spring.jmx.enabled)도 해당 jar의 클래스 파일을 열어 확인했습니다. 스프링 부트를 실제로 띄워 대조한 결과는 아닙니다. Jackson 자동 설정이 JsonMapper 타입 빈을 @ConditionalOnMissingBean으로 등록하는 것은 검증 환경의 spring-boot-jackson 4.1.1 클래스 파일을 열어 확인했습니다.',
+  assume: '자동 설정 가운데 대표적인 몇 개만 골라 단순화했습니다. 실제 클래스 이름과 조건은 더 세분돼 있습니다(예: DataSourceAutoConfiguration, JacksonAutoConfiguration, HibernateJpaAutoConfiguration). 예순네 가지 조합을 모두 스프링 부트 4.1.1 애플리케이션으로 실제로 띄워 대조했습니다. 화면의 의존성(스타터)이 가져오는 jar만으로 클래스패스를 만들고(목록은 Maven Central에 올라 있는 POM에서 계산), 화면의 application.yml과 MyConfig를 그대로 넣어 --debug 옵션으로 실행한 뒤, 조건 평가 보고서와 등록된 빈(어느 설정 클래스가 만들었는지), DataSource로 실제 연결한 DB, 8080 포트의 응답, 기동 실패 메시지를 화면의 조건 평가 표와 줄마다 비교했습니다. 화면의 코드가 같은 조합(가려진 설정만 다른 조합)은 같은 프로그램이므로 한 번만 실행했고, 실행한 구성은 스물일곱 가지입니다. MySQL은 화면의 주소(localhost:3306/shop)와 예시 계정 그대로 MySQL 8.4.11 컨테이너에 연결했고, 실행 환경은 자바 21의 리눅스 컨테이너입니다. 화면에 없이 넣은 것은 시작 클래스(@SpringBootApplication)와, JPA 구성에 둔 예시 엔티티 하나, JpaRepository를 상속한 예시 리포지토리 하나입니다. MySQL은 접속 주소만 적고 계정을 빼면 Hibernate가 DB에 연결하지 못해 기동에 실패하는 것을 확인했습니다("Unable to determine Dialect without JDBC metadata"). 그래서 화면의 MySQL 설정에는 계정이 함께 있습니다. H2는 주소만으로 연결됩니다. 직접 등록한 DataSource의 주소를 application.yml과 다르게 주면 직접 등록한 쪽의 주소로 연결되는 것도 확인했습니다. 자동 설정 후보는 스타터만 있을 때 12개, 웹 스타터를 더하면 30개, JPA 스타터와 드라이버를 더하면 30개, 둘 다 더하면 48개였습니다(스프링 부트 4는 자동 설정을 기술마다 나눈 모듈에 둡니다). 조건 평가 표의 조건, 코드 칸의 DataSource 자동 설정 조건, JMX 자동 설정이 빠지는 이유(spring.jmx.enabled), JPA 자동 설정이 DataSource 자동 설정 뒤에 평가된다는 것도 실행 결과에서 확인했습니다. 의존성 이름은 스프링 부트 4 기준입니다(3까지는 웹 스타터의 이름이 spring-boot-starter-web이었습니다). 결과 표의 묶음 수와 개수는 화면의 조건 평가 표에서 줄을 센 것이며, 실제로 등록되는 빈은 훨씬 많습니다.',
 });
 
 Lab.register({
@@ -34909,19 +34909,19 @@ Lab.verify({
   tcp: ['doc', 'TCP 표준(RFC 9293)'],
   config: ['run', '스프링 부트 4.1.1로 32가지 조합을 실행해 대조'],
   realtime: ['doc', 'HTML 표준, WebSocket 표준(RFC 6455), 스프링 문서'],
-  autoconf: ['doc', '스프링 부트 공식 문서'],
+  autoconf: ['run', '화면의 구성(스타터의 jar만 둔 클래스패스, application.yml, MyConfig)을 스프링 부트 4.1.1로 --debug 실행해 예순네 가지 조합을 조건 평가 보고서·등록된 빈과 대조(MySQL 8.4.11)'],
   k8s: ['doc', '쿠버네티스 공식 문서'],
   trace: ['doc', 'W3C Trace Context 표준과 OpenTelemetry 문서'],
   gaplock: ['run', 'MySQL 8.4.11에서 열두 가지 조합의 실제 락과 대기를 대조'],
   undoredo: ['run', 'MySQL 8.4.11 전용 컨테이너에서 네 가지 경우를 모두 실행해 대조. 장애는 mysqld 강제 종료(SIGKILL)로 만들고, 데이터 파일의 값과 복구 로그를 직접 확인'],
   redis: ['part', 'Redis 8.10.2에서 원리를 측정해 확인(시간 값은 예시)'],
   servlet: ['run', '톰캣 11.0.24와 스프링 부트 4.1.1에 48가지 요청을 보내 대조'],
-  idem: ['doc', 'HTTP 표준(RFC 9110)'],
+  idem: ['run', '화면의 요청을 curl 8.22.0으로 스프링 부트 4.1.1 서버에 보내고 iptables로 요청·응답 패킷을 버려 아흔 가지 조합을 대조'],
   mvc: ['run', '스프링 부트 4.1.1 서버에 열여섯 가지 요청을 보내 대조'],
   circuit: ['run', 'Resilience4j 2.4.0에 27가지 조합의 호출 순서를 넣어 대조'],
   saga: ['doc', 'microservices.io의 패턴 설명'],
   gateway: ['doc', 'Spring Cloud Gateway의 설정 조건'],
-  connpool: ['doc', 'HikariCP·Hibernate의 기본 동작(수치는 모형)'],
+  connpool: ['part', '스프링 부트 4.1.1·Hibernate 7.4.5·HikariCP 7.0.2·MySQL 8.4.11로 216가지 조합을 실행해 대조. 성공·시간 초과 건수는 모두 같고, 요청 하나하나까지 같은 것은 211가지(한도 5초에 걸친 요청은 실행마다 다를 수 있음)'],
 
   auth: ['run', '일흔두 가지 조합을 nginx 1.27.5(라운드 로빈), 스프링 부트 4.1.1 서버 1~3대, Redis 8.10.2로 실행해 요청마다 받은 서버와 응답 코드, 저장소 접근을 대조. 세션은 화면의 코드와 스프링 세션 4.1.1, JWT는 Spring Security 7.1.1의 NimbusJwtEncoder·NimbusJwtDecoder를 실제로 실행. 시간은 기다리지 않고 JWT 쪽 시계를 10분씩 돌림'],
   index: ['run', 'MySQL 8.4에서 쉰네 가지 조합을 실행해 대조 (계획, Handler_read 값, 옵티마이저가 계산한 비용)'],
@@ -35172,7 +35172,7 @@ Lab.verify({ remote_basic: ['run', 'Spring Framework 7.0.9의 RestClient로 화�
 
 Lab.verify({ repo_basic: ['run', '스프링 부트 4.1.1, 스프링 데이터 JPA 4.1.1, Hibernate 7.4.5, H2에서 여섯 가지 조합을 컴파일하고 실제 스프링 시작으로 구현 객체와 나간 SQL을 대조'] });
 
-Lab.verify({ restclient: ['part', '스프링 7.0.9의 RestClient로 스물네 가지 조합을 실제 호출해 대조. 답이 없는 연결 네 가지는 네트워크 환경에 따라 다를 수 있음'] });
+Lab.verify({ restclient: ['run', '화면의 코드(스프링 7.0.9의 RestClient, 타임아웃 2초·3초)를 리눅스 컨테이너에서 실행해 스물네 가지 조합을 대조. 상대는 스프링 부트 4.1.1 서버, 듣는 프로그램이 없는 컨테이너, iptables가 패킷을 버리는 컨테이너'] });
 
 Lab.verify({ revproxy: ['run', '실제 nginx 1.27.5(nginx:1.27-alpine 이미지)에 화면의 nginx 설정을 넣고(생략한 인증서 줄만 채움), 화면의 컨트롤러를 그대로 컴파일한 실제 스프링 부트 4.1.1(내장 톰캣 11.0.24)을 none·native·framework·설정 안 함으로 띄워, Docker에서 화면의 주소 그대로(클라이언트 203.0.113.7, nginx 10.0.0.5) 32가지 조합을 실행해 다섯 열을 대조(internal-proxies는 기본값, verify/net/cmp_revproxy.js)'] });
 

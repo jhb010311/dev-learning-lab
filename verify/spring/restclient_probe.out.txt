@@ -1,25 +1,34 @@
-# spring boot 4.1.1 | spring framework 7.0.9 | java 21.0.12.1 | Windows 11 | connect=200ms read=300ms slow=1000ms | no-answer host=192.0.2.1
-ok|false|false => returned=paid|ex=-|exact=-|status=200|cause=-|ms=2|served=1
-ok|false|true => returned=paid|ex=-|exact=-|status=200|cause=-|ms=2|served=1
-ok|true|false => returned=paid|ex=-|exact=-|status=200|cause=-|ms=2|served=1
-ok|true|true => returned=paid|ex=-|exact=-|status=200|cause=-|ms=1|served=1
-slow|false|false => returned=paid|ex=-|exact=-|status=200|cause=-|ms=1007|served=1
-slow|false|true => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=SocketTimeoutException(Read timed out)|ms=309|served=1
-slow|true|false => returned=paid|ex=-|exact=-|status=200|cause=-|ms=1014|served=1
-slow|true|true => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=SocketTimeoutException(Read timed out)|ms=310|served=1
-noanswer|false|false => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=ConnectException(Connection timed out: connect)|ms=21057|served=0
-noanswer|false|true => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=ConnectException(Connection timed out: connect)|ms=21044|served=0
-noanswer|true|false => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=SocketTimeoutException(Connect timed out)|ms=201|served=0
-noanswer|true|true => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=SocketTimeoutException(Connect timed out)|ms=201|served=0
-refused|false|false => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=ConnectException(Connection refused: connect)|ms=0|served=0
-refused|false|true => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=ConnectException(Connection refused: connect)|ms=0|served=0
-refused|true|false => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=ConnectException(Connection refused: getsockopt)|ms=0|served=0
-refused|true|true => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=ConnectException(Connection refused: getsockopt)|ms=0|served=0
-e404|false|false => returned=-|ex=HttpClientErrorException|exact=HttpClientErrorException$NotFound|status=404|cause=-|ms=8|served=1
-e404|false|true => returned=-|ex=HttpClientErrorException|exact=HttpClientErrorException$NotFound|status=404|cause=-|ms=2|served=1
-e404|true|false => returned=-|ex=HttpClientErrorException|exact=HttpClientErrorException$NotFound|status=404|cause=-|ms=2|served=1
-e404|true|true => returned=-|ex=HttpClientErrorException|exact=HttpClientErrorException$NotFound|status=404|cause=-|ms=2|served=1
-e500|false|false => returned=-|ex=HttpServerErrorException|exact=HttpServerErrorException$InternalServerError|status=500|cause=-|ms=2|served=1
-e500|false|true => returned=-|ex=HttpServerErrorException|exact=HttpServerErrorException$InternalServerError|status=500|cause=-|ms=1|served=1
-e500|true|false => returned=-|ex=HttpServerErrorException|exact=HttpServerErrorException$InternalServerError|status=500|cause=-|ms=2|served=1
-e500|true|true => returned=-|ex=HttpServerErrorException|exact=HttpServerErrorException$InternalServerError|status=500|cause=-|ms=2|served=1
+# spring boot 4.1.1 | spring framework 7.0.9 | java 21.0.13.1 | Linux 6.18.33.2-microsoft-standard-WSL2 | client image eclipse-temurin:21-jre (openjdk version "21.0.13.1" 2026-11-17 LTS) | kernel Linux 6.18.33.2-microsoft-standard-WSL2 | tcp_syn_retries=6 | connect=2000ms read=3000ms slow=10000ms
+# network labv-restclient-net 172.30.90.0/24 | pay 172.30.90.10 | off(no listener) 172.30.90.11 | silent(firewall) 172.30.90.12 | iptables v1.8.13 (nf_tables) | rule: -P INPUT ACCEPT ; -A INPUT -i eth0 -p tcp -m tcp --dport 80 -j DROP | dropped packets=26 | silent app arrived=0
+# code false|false 33b722c03398e9e722655f074eb9eab6fd91a93a1ab0ae91c9457b626f7d39af
+# code false|true 76b54a01da23088088b1fb5ba8ea26be8d96bc9a2924f48194a01d82ebc6dd8a
+# code true|false e68e6a92c6607f02295df02981ca0119f454992e27cadc26970b21b09009bf3d
+# code true|true 8ce48c5e7b5017c621c5918cffb7ebf7cfa4ef9afc47186efc30d3864616b3f6
+ok|false|false => returned=paid|ex=-|exact=-|status=200|cause=-|ms=88|served=1|serverTookMs=3|program=RestClientPayApp
+ok|false|true => returned=paid|ex=-|exact=-|status=200|cause=-|ms=24|served=1|serverTookMs=0|program=RestClientPayApp
+ok|true|false => returned=paid|ex=-|exact=-|status=200|cause=-|ms=24|served=1|serverTookMs=0|program=RestClientPayApp
+ok|true|true => returned=paid|ex=-|exact=-|status=200|cause=-|ms=213|served=1|serverTookMs=0|program=RestClientPayApp
+slow|false|false => returned=paid|ex=-|exact=-|status=200|cause=-|ms=10027|served=1|serverTookMs=9994|program=RestClientPayApp
+slow|false|true => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=SocketTimeoutException(Read timed out)|ms=3032|served=1|serverTookMs=9994|program=RestClientPayApp
+slow|true|false => returned=paid|ex=-|exact=-|status=200|cause=-|ms=10018|served=1|serverTookMs=10000|program=RestClientPayApp
+slow|true|true => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=SocketTimeoutException(Read timed out)|ms=3019|served=1|serverTookMs=9994|program=RestClientPayApp
+noanswer|false|false => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=ConnectException(Connection timed out)|ms=134640|served=0|serverTookMs=-|program=RestClientPayApp
+noanswer|false|true => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=ConnectException(Connection timed out)|ms=133687|served=0|serverTookMs=-|program=RestClientPayApp
+noanswer|true|false => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=SocketTimeoutException(Connect timed out)|ms=2020|served=0|serverTookMs=-|program=RestClientPayApp
+noanswer|true|true => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=SocketTimeoutException(Connect timed out)|ms=2025|served=0|serverTookMs=-|program=RestClientPayApp
+refused|false|false => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=ConnectException(Connection refused)|ms=163|served=0|serverTookMs=-|program=none
+refused|false|true => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=ConnectException(Connection refused)|ms=23|served=0|serverTookMs=-|program=none
+refused|true|false => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=ConnectException(Connection refused (connect failed))|ms=25|served=0|serverTookMs=-|program=none
+refused|true|true => returned=-|ex=ResourceAccessException|exact=ResourceAccessException|status=-|cause=ConnectException(Connection refused (connect failed))|ms=30|served=0|serverTookMs=-|program=none
+e404|false|false => returned=-|ex=HttpClientErrorException|exact=HttpClientErrorException$NotFound|status=404|cause=-|ms=54|served=1|serverTookMs=0|program=RestClientPayApp
+e404|false|true => returned=-|ex=HttpClientErrorException|exact=HttpClientErrorException$NotFound|status=404|cause=-|ms=603|served=1|serverTookMs=0|program=RestClientPayApp
+e404|true|false => returned=-|ex=HttpClientErrorException|exact=HttpClientErrorException$NotFound|status=404|cause=-|ms=265|served=1|serverTookMs=0|program=RestClientPayApp
+e404|true|true => returned=-|ex=HttpClientErrorException|exact=HttpClientErrorException$NotFound|status=404|cause=-|ms=108|served=1|serverTookMs=0|program=RestClientPayApp
+e500|false|false => returned=-|ex=HttpServerErrorException|exact=HttpServerErrorException$InternalServerError|status=500|cause=-|ms=41|served=1|serverTookMs=0|program=RestClientPayApp
+e500|false|true => returned=-|ex=HttpServerErrorException|exact=HttpServerErrorException$InternalServerError|status=500|cause=-|ms=333|served=1|serverTookMs=0|program=RestClientPayApp
+e500|true|false => returned=-|ex=HttpServerErrorException|exact=HttpServerErrorException$InternalServerError|status=500|cause=-|ms=76|served=1|serverTookMs=0|program=RestClientPayApp
+e500|true|true => returned=-|ex=HttpServerErrorException|exact=HttpServerErrorException$InternalServerError|status=500|cause=-|ms=46|served=1|serverTookMs=0|program=RestClientPayApp
+# EXTRA timeouts => unset=connect:0,read:0|set=connect:2000,read:3000
+# EXTRA drip => returned=xxxxxx|ms=6132
+# EXTRA starve|rt=false => threads=2|idlePingMs=5|pingMs=9592|pay1=paid|pay2=paid
+# EXTRA starve|rt=true => threads=2|idlePingMs=5|pingMs=2517|pay1=failed:ResourceAccessException|pay2=failed:ResourceAccessException

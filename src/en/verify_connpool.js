@@ -1,1 +1,1 @@
-Lab.verify({ connpool: ['doc', 'The default behavior of HikariCP and Hibernate (the numbers are a model)'] });
+Lab.verify({ connpool: ['part', 'All 216 combinations were run with Spring Boot 4.1.1, Hibernate 7.4.5, HikariCP 7.0.2, and MySQL 8.4.11. The numbers of successes and timeouts all match, and 211 combinations match down to every request (a request on the 5-second limit can differ from run to run)'] });

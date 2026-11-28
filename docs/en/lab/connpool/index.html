@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=138ccffe46">
+<link rel="stylesheet" href="../../app.css?v=2285486df0">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — Every time a DB connection is made, it has to go through a TCP connection and a login procedure, and there is also a limit on the number of connections the DB can accept at once. A connection pool opens a set number of connections in advance and lets requests take turns using them, which saves connection setup time and keeps the number of connections to the DB from exceeding that number even when requests pile up.</p>
 <p><b>Where it's used today</b> — In Spring Boot, the pool size is set with HikariCP's maximum-pool-size, and it is adjusted so that the pool size multiplied by the number of servers does not exceed the DB limit. If there is a long external API call unrelated to the DB, OSIV is turned off with spring.jpa.open-in-view=false and the external call is moved outside the transaction, so that the connection is not held during that time.</p>
 <p>A request does its database work, then calls an external API, and then responds. Database connections are borrowed from a pool and returned to it. Depending on when a connection is returned (the Open Session in View setting, OSIV for short), the number of requests that a pool of the same size can withstand differs greatly.</p>
-<p>Checked against documentation and standards · The default behavior of HikariCP and Hibernate (the numbers are a model)</p>
+<p>Partly checked against real execution · All 216 combinations were run with Spring Boot 4.1.1, Hibernate 7.4.5, HikariCP 7.0.2, and MySQL 8.4.11. The numbers of successes and timeouts all match, and 211 combinations match down to every request (a request on the 5-second limit can differ from run to run)</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Connection pool</dt>
@@ -105,7 +105,7 @@ OrderDto get(long id) {
     return OrderDto.of(order, d);
 }</pre>
 <h2>Assumptions of this model</h2>
-<p>The model assumes that requests arrive 0.1s apart and that there are enough server threads to handle them (200 by default in Tomcat). The limit on waiting for a connection is fixed at 5s (the HikariCP default is 30s). When OSIV is on, the model takes the connection to be borrowed at the first database access and returned when the response is finished, which follows the default behavior of Hibernate in a Spring environment, where it keeps the connection until the session is closed. The numbers are a model meant to show the relationships and are not real measurements.</p>
+<p>Requests are assumed to arrive at 0.1-second intervals, and there are assumed to be enough server threads to handle them (200 by default in Tomcat). The limit on waiting for a connection is fixed at 5 seconds (the HikariCP default is 30 seconds). All 216 combinations (pool size 1, 3, and 10, 1, 8, and 20 requests, three database work times, four external call times, and OSIV on and off) were actually run and checked. Pool sizes and request counts in between were not run. A Spring Boot 4.1.1 application (Hibernate 7.4.5, HikariCP 7.0.2, embedded Tomcat) was started with the application.yml and the controller method on the screen and connected to MySQL 8.4.11, requests were sent at 0.1-second intervals, and the values that HikariCP reports (the time spent waiting for a connection, the time the connection was held, and timeouts) were recorded for each request. The numbers of successes and timeouts matched the screen in all 216 combinations. The combinations where the result and the times of every single request also matched the screen (the wait time and the time until the response within 0.15 seconds) number 211. In the other five, a request whose wait time is within 0.1 seconds of the 5-second limit succeeded or failed the opposite way from the screen (two combinations), a request that arrived later got a connection first (one combination), or processing was late by tens to hundreds of milliseconds (two combinations). The screen calculates on the assumption that the request that arrived first gets a connection first, but the real pool did not strictly keep that order. It was confirmed by execution that with OSIV on the connection is returned when the response ends and with OSIV off it is returned when the transaction ends, and that with OSIV off a LazyInitializationException is thrown when the controller accesses a lazily loaded association. The times on the screen are calculated from the settings (the arrival interval, the database work time, the external call time, and the 5-second limit). In the check, the database work was a select sleep inside the transaction and the external call was a RestClient call to another HTTP server that responds after a set time, and both were made to end at the set time. Even so, the connection was held on average 2.4ms longer than on the screen. As a result, a request whose wait time lands exactly on the 5-second limit did not get a connection in 26 of 27 cases in the real runs, and the screen also calculates it as a failure. A request whose wait time falls 0.1 seconds short of the limit got a connection in most cases (the shortest time left before the limit was 64ms). The success or failure of a request on such a boundary is decided by a difference of tens of milliseconds, so it can differ from run to run. The connection numbers in the diagram and the step text are labels added to tell the connections apart. That a larger pool makes connections compete on the database side and slows it down was not confirmed by execution and follows the widely known explanation (max_connections, the limit on connections that the MySQL used for the check accepts, was 151). The client, the application, and the database ran in Linux containers on one PC (Java 21).</p>
 <p>Previous lab: <a href="../../lab/jdbctmpl/">JdbcTemplate and exception translation</a> · Next lab: <a href="../../lab/servlet/">Servlets</a></p>
   </div>
 
@@ -198,6 +198,6 @@ OrderDto get(long id) {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=138ccffe46"></script>
+<script src="../../app.js?v=2285486df0"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=138ccffe46">
+<link rel="stylesheet" href="../../app.css?v=2285486df0">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — When no response arrives, the client cannot tell whether the request never reached the server or was processed and only the response was lost, so sending it again risks having the same work done twice. Idempotency identifies requests that leave the server in the same state no matter how many times they run as when they run once, so such requests can be safely sent again. An idempotency key lets the server recognize a request it has already handled even for requests that are not idempotent, such as POST.</p>
 <p><b>Where it's used today</b> — For POST APIs where work must not be done twice, such as payment, transfer, and order creation, you receive an idempotency key to prevent duplicates. Automatic retries in HTTP clients and gateways are usually turned on only for idempotent requests such as GET, PUT, and DELETE. A change such as &quot;increase the quantity by 1&quot; is sometimes turned into an idempotent one by changing it to a value assignment such as &quot;set the quantity to 3&quot;.</p>
 <p>On a network, a request or a response can be lost, and when no response arrives, the client sends the same request again. Depending on the HTTP method, running a request several times either gives the same result (the method is idempotent) or it does not.</p>
-<p>Checked against documentation and standards · Checked against the HTTP standard (RFC 9110)</p>
+<p>Checked against real execution · The requests on the screen were sent with curl 8.22.0 to a Spring Boot 4.1.1 server while iptables dropped request or response packets, and all 90 combinations were checked</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Safe methods and idempotent methods</dt>
@@ -77,7 +77,7 @@ Content-Type: application/json
 // Client: if no response arrives within 3 seconds,
 // send the same request again, unchanged</pre>
 <h2>Assumptions of this model</h2>
-<p>The definition of idempotency follows the HTTP standard (RFC 9110). A method is idempotent if the intended effect on the server of sending the same request several times is the same as that of sending it once, and GET, HEAD, OPTIONS, and TRACE (the safe methods) and PUT and DELETE belong here. The standard does not guarantee that POST and PATCH are idempotent (a PATCH can be designed to be idempotent, depending on its content). The Idempotency-Key header is a convention widely used in payment APIs and similar services, and it has not been finalized as a standard.</p>
+<p>The definition of idempotency follows the HTTP standard (RFC 9110). A method is idempotent if the intended effect on the server of sending the same request several times is the same as that of sending it once, and GET, HEAD, OPTIONS, and TRACE (the safe methods) and PUT and DELETE belong here. The standard does not guarantee that POST and PATCH are idempotent (a PATCH can be designed to be idempotent, depending on its content). The Idempotency-Key header is a convention widely used in payment APIs and similar services, and it has not been finalized as a standard. All 90 combinations (five requests, three kinds of loss, 1 to 3 losses, and whether the idempotency key is sent) were actually run and checked against the screen. The requests on the screen were sent with curl 8.22.0 to a Spring Boot 4.1.1 server (Spring MVC, embedded Tomcat, orders kept in an H2 in-memory database), and curl was set to send the same request again when no response arrives within 3 seconds (--max-time 3 --retry). The loss was produced by having the firewall of the Linux kernel on the server side (iptables 1.8.13) actually drop the packets that carry the request or the response on the first few connections. The number of sends was confirmed by the number of connections the server received, the number of executions and the response to each request by the record kept by the server, and the server state by the orders left in the database. The order handling and the idempotency key handling on the server (process a key seen for the first time and store the response, return the stored response for a key already seen) are a controller made up for this example, following the description on the screen. Requests with the same key that arrive at the same time, and how long a key is kept, are not covered. The client and the server are Linux containers on a Docker network on one PC.</p>
 <p>Previous lab: <a href="../../lab/etag/">HTTP caching and ETag</a> · Next lab: <a href="../../lab/redirect/">Redirection</a></p>
   </div>
 
@@ -170,6 +170,6 @@ Content-Type: application/json
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=138ccffe46"></script>
+<script src="../../app.js?v=2285486df0"></script>
 </body>
 </html>

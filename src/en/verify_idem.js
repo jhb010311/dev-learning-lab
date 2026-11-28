@@ -1,1 +1,1 @@
-Lab.verify({ idem: ['doc', 'Checked against the HTTP standard (RFC 9110)'] });
+Lab.verify({ idem: ['run', 'The requests on the screen were sent with curl 8.22.0 to a Spring Boot 4.1.1 server while iptables dropped request or response packets, and all 90 combinations were checked'] });
