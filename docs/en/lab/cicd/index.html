@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=987507bd39">
+<link rel="stylesheet" href="../../app.css?v=3306b8b251">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — If code changed by several people is combined all at once only now and then, conflicts between the changes show up late, and code that works only on a developer's PC can go out to the production server as it is. CI/CD runs the build, tests, and deployment by a fixed procedure in a clean build environment every time code is pushed, so the change that caused a problem is found right after it is pushed.</p>
 <p><b>Where it's used today</b> — When a Pull Request is opened, GitHub Actions or Jenkins runs the build and tests, and the repository is set up so that the change can be merged into the main branch only if they pass. After the merge, the process continues through creating a Docker image and deploying it to a server or Kubernetes, and if applying to production needs a person's confirmation, only the step just before deployment is left as a manual approval.</p>
 <p>Between changing code and getting it onto the production server, there are steps: build, test, package, and deploy. When people do these steps by hand, they skip some, or each person does them differently.</p>
-<p>Conceptual model · A conceptual model (not checked against real tools)</p>
+<p>Checked against real execution · The build, test, packaging, and deployment of the fifteen combinations were actually run on this computer with git, Gradle 8.14.3, JUnit 5.13.4, Docker, and Kubernetes 1.37.0 (kind) and compared; the same steps as GitHub Actions ran in fresh containers, and the CI/CD deployment ran the kubectl commands on the screen as they are</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>CI/CD</dt>
@@ -81,7 +81,7 @@ ssh prod-server &quot;systemctl restart app&quot;
 
 # No record is left of who uploaded what code, or when</pre>
 <h2>Assumptions of this model</h2>
-<p>This is a model made to explain the concept, and it is not a result checked by running real CI/CD tools. In &quot;By hand&quot;, skipping the tests assumes a common accident; if you run the tests when working by hand, you can catch the same problem. The automatic rollback when the health check fails is the behavior you get when the pipeline and the deployment tool are configured that way. The workflow in the code is an example to show the structure; steps that real use needs, such as authentication and caching, are left out. The major versions actions/checkout@v7 and actions/setup-java@v6 in the workflow were checked on 2026-10-26 against the usage examples in the README of the GitHub repository of each action (github.com/actions/checkout, github.com/actions/setup-java). The setup-java README calls v6 the latest stable release and marks v1 through v4 as deprecated, telling you to upgrade to v6.</p>
+<p>All fifteen combinations were checked by running real tools. An example shop server (Java 21) and two JUnit 5.13.4 tests were put into a git repository (a repository on this computer instead of GitHub), and Gradle 8.14.3 was run directly instead of ./gradlew on the screen, which does the same work. My PC and CI were both eclipse-temurin:21-jdk containers, and CI started fresh each time with an empty home folder and an empty Gradle cache, holding only the code it had just cloned (instead of ubuntu-latest in GitHub Actions). Packaging built an image tagged with the commit number using docker build (loaded straight into the Kubernetes nodes instead of docker push), and the deployment by hand copied the jar to one container playing the production server and restarted it (docker cp and docker restart instead of scp and systemctl). Production for CI and CI/CD was a Deployment on Kubernetes 1.37.0 (kind) with 2 replicas, a readinessProbe, and the default rolling update (not on the screen, so it was created separately), and the CI/CD deployment ran the run lines of the deploy job on the screen as they are with bash (kubectl rollout status --timeout=2m failed, so it rolled back with rollout undo and ended as failed). The deployment a person did in CI changed the same Deployment with kubectl set image. During each deployment, a request was sent to production every 0.05 seconds. Restarting by hand made 2 to 3 requests fail even without a problem; the bug that tests catch gave a wrong value (9900), and the file that exists only on my PC and the production setting problem caused a startup failure. On Kubernetes, the new version that could not start never became ready, so the existing version kept responding and no request failed. In &quot;By hand&quot;, skipping the tests assumes a common accident; if you run the tests when working by hand, you can catch the same problem. What people did (review and merge, the deploy command, checking and rolling back) was carried out by this check program in the order of the lab. The workflow in the code is an example to show the structure; steps that real use needs, such as authentication and caching, are left out. The major versions actions/checkout@v7 and actions/setup-java@v6 in the workflow were checked on 2026-10-26 against the usage examples in the README of the GitHub repository of each action (github.com/actions/checkout, github.com/actions/setup-java). The setup-java README calls v6 the latest stable release and marks v1 through v4 as deprecated, telling you to upgrade to v6.</p>
 <p>Previous lab: <a href="../../lab/gateway/">Gateway and gradual migration</a> · Next lab: <a href="../../lab/deploy/">Deployment strategies</a></p>
   </div>
 
@@ -174,6 +174,6 @@ ssh prod-server &quot;systemctl restart app&quot;
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=987507bd39"></script>
+<script src="../../app.js?v=3306b8b251"></script>
 </body>
 </html>

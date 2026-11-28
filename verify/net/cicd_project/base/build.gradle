@@ -1,0 +1,10 @@
+// "CI/CD 파이프라인" 실습(cicd)의 예시 프로젝트. cicd_run.js가 git 저장소에 넣고 Gradle 8.14.3으로 빌드한다.
+plugins { id 'java' }
+java { sourceCompatibility = JavaVersion.VERSION_21 }
+repositories { mavenCentral() }
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test { useJUnitPlatform() }
+jar { manifest { attributes 'Main-Class': 'shop.ShopApp' } }

@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=53825446c8">
+<link rel="stylesheet" href="../../app.css?v=55cb4352d7">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 여러 사람이 고친 코드를 가끔 한꺼번에 합치면 서로 부딪치는 곳이 늦게 드러나고, 개발자 PC에서만 돌아가는 코드가 그대로 운영 서버에 나가기도 한다. CI/CD는 코드를 올릴 때마다 깨끗한 빌드 환경에서 정해진 절차로 빌드와 테스트, 배포를 돌려, 문제를 일으킨 변경을 올린 직후에 찾게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — Pull Request를 열면 GitHub Actions나 Jenkins가 빌드와 테스트를 돌리고, 통과해야 main 브랜치에 합칠 수 있게 설정해 둔다. 합친 뒤에는 Docker 이미지를 만들어 서버나 쿠버네티스에 배포하는 데까지 이어지게 하고, 운영 반영에 사람의 확인이 필요하면 배포 직전 단계만 수동 승인으로 남긴다.</p>
 <p>코드를 고쳐서 운영 서버에 반영하기까지는 빌드, 테스트, 포장, 배포라는 단계가 있습니다. 이 단계를 사람이 손으로 하면 빠뜨리거나 사람마다 다르게 합니다.</p>
-<p>개념 모형 · 개념 모형(실제 도구로 확인하지 않음)</p>
+<p>실행으로 대조 · git, Gradle 8.14.3, JUnit 5.13.4, Docker, 쿠버네티스 1.37.0(kind)으로 열다섯 가지 조합의 빌드·테스트·포장·배포를 이 PC에서 실제로 실행해 대조. GitHub Actions 대신 같은 단계를 새 컨테이너에서 실행하고, CI/CD의 배포는 화면의 kubectl 명령을 그대로 실행</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>CI/CD</dt>
@@ -81,7 +81,7 @@ ssh prod-server &quot;systemctl restart app&quot;
 
 # 누가, 언제, 어떤 코드를 올렸는지 기록이 남지 않는다</pre>
 <h2>이 모형의 전제</h2>
-<p>개념을 설명하기 위한 모델이며 실제 CI/CD 도구를 실행해 확인한 결과는 아닙니다. &quot;손으로&quot;에서 테스트를 건너뛴 것은 흔한 사고를 가정한 것이고, 손으로 해도 테스트를 돌리면 같은 문제를 잡을 수 있습니다. 헬스 체크 실패 시의 자동 되돌리기는 파이프라인과 배포 도구에 그렇게 구성했을 때의 동작입니다. 코드의 워크플로는 구조를 보여 주기 위한 예시로, 인증과 캐시 같은 실제에 필요한 단계는 뺐습니다. 워크플로의 actions/checkout@v7과 actions/setup-java@v6은 2026-10-26에 각 액션의 GitHub 저장소 README(github.com/actions/checkout, github.com/actions/setup-java)의 사용 예시와 대조한 메이저 버전입니다. setup-java README는 v6을 최신 안정 버전이라 하고 v1~v4는 사용 중단(deprecated)으로 표시하고 v6으로 올리라고 적고 있습니다.</p>
+<p>열다섯 가지 조합 모두 실제 도구로 실행해 확인했습니다. 예시로 만든 쇼핑 서버(자바 21)와 JUnit 5.13.4 테스트 두 개를 git 저장소에 넣고(GitHub 대신 이 PC 안의 저장소), 화면의 ./gradlew 대신 같은 일을 하는 Gradle 8.14.3을 직접 실행했습니다. 내 PC와 CI는 모두 eclipse-temurin:21-jdk 컨테이너이고, CI는 매번 빈 홈 폴더와 빈 Gradle 캐시로 새로 시작해 방금 clone한 코드만 가졌습니다(GitHub Actions의 ubuntu-latest 대신). 포장은 docker build로 커밋 번호를 이름표로 단 이미지를 만들었고(docker push 대신 쿠버네티스 노드에 직접 넣음), 손으로 하는 배포는 운영 서버 역할의 컨테이너 한 대에 jar를 복사하고 재시작했습니다(scp와 systemctl 대신 docker cp와 docker restart). CI와 CI/CD의 운영은 쿠버네티스 1.37.0(kind)의 Deployment(복제본 2개, readinessProbe, 기본 롤링 업데이트. 화면에 없어서 따로 만듦)이고, CI/CD의 배포는 화면의 deploy 작업의 run 줄을 그대로 bash로 실행했습니다(kubectl rollout status --timeout=2m가 실패하자 rollout undo로 되돌리고 실패로 끝남). CI에서 사람이 한 배포는 kubectl set image로 같은 Deployment를 바꾼 것입니다. 배포하는 동안 운영에 0.05초마다 요청을 보냈습니다. 손으로 재시작하면 문제가 없어도 요청 2~3건이 실패했고, 테스트로 잡히는 버그는 틀린 값(9900)을, 내 PC에만 있는 파일과 운영 설정의 문제는 시작 실패를 냈습니다. 쿠버네티스에서는 시작하지 못한 새 버전이 준비되지 않아 기존 버전이 계속 응답했고, 실패한 요청이 없었습니다. &quot;손으로&quot;에서 테스트를 건너뛴 것은 흔한 사고를 가정한 것이고, 손으로 해도 테스트를 돌리면 같은 문제를 잡을 수 있습니다. 사람이 한 일(리뷰와 병합, 배포 명령, 확인과 되돌리기)은 실습의 순서대로 이 대조 프로그램이 대신 실행했습니다. 코드의 워크플로는 구조를 보여 주기 위한 예시로, 인증과 캐시 같은 실제에 필요한 단계는 뺐습니다. 워크플로의 actions/checkout@v7과 actions/setup-java@v6은 2026-10-26에 각 액션의 GitHub 저장소 README(github.com/actions/checkout, github.com/actions/setup-java)의 사용 예시와 대조한 메이저 버전입니다. setup-java README는 v6을 최신 안정 버전이라 하고 v1~v4는 사용 중단(deprecated)으로 표시하고 v6으로 올리라고 적고 있습니다.</p>
 <p>앞 실습: <a href="../../lab/gateway/">게이트웨이와 점진적 전환</a> · 다음 실습: <a href="../../lab/deploy/">배포 전략</a></p>
   </div>
 
@@ -174,6 +174,6 @@ ssh prod-server &quot;systemctl restart app&quot;
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=53825446c8"></script>
+<script src="../../app.js?v=55cb4352d7"></script>
 </body>
 </html>

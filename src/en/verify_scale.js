@@ -1,1 +1,1 @@
-Lab.verify({ scale: ['model', 'Example numbers chosen to show the relationships'] });
+Lab.verify({ scale: ['part', '108 combinations were actually run with nginx 1.27.5, 1 to 8 Spring Boot 4.1.1 servers, and Redis 8 playing the database, and compared; all 72 with 100 and 1,000 requests per second matched, while the 36 with 4,000 per second were run at a quarter of the scale and 1 or 2 of them went beyond the tolerance (2%) in each run; the capacities were set as per-second allowances with Bucket4j and Redis'] });

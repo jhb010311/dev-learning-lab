@@ -1,1 +1,1 @@
-Lab.verify({ container: ['doc', 'The Docker and Linux kernel documentation'] });
+Lab.verify({ container: ['part', 'On Docker Desktop 29.8.1, the nine container combinations were run with the Dockerfile and docker run command on the screen as they are and compared (shared kernel, PID 1 inside the container, memory use, OOMKilled and exit code 137); the nine virtual machine combinations cannot be started on this computer and follow only the Docker and Linux kernel documentation'] });

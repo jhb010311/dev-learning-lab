@@ -26,11 +26,11 @@ Lab.register({
   // 순수 계산: 어느 단계에서 멈추는가
   result: function (c) {
     var p = c.pipe, b = c.bug;
-    if (b === 'none') return { stop: '', where: '없음', impact: '없음', ok: true };
+    if (b === 'none') return { stop: '', where: '없음', impact: p === 'manual' ? '재시작하는 동안 잠깐 끊김' : '없음', ok: true };
     if (b === 'compile') return { stop: 'build', where: p === 'manual' ? '내 PC의 빌드' : 'CI의 빌드 단계', impact: '없음', ok: false };
     if (b === 'test') return p === 'manual' ? { stop: 'prod', where: '운영 (사용자 신고)', impact: '장애', ok: false } : { stop: 'test', where: 'CI의 테스트 단계', impact: '없음', ok: false };
-    if (b === 'env') return p === 'manual' ? { stop: 'prod', where: '운영 서버에서 실행할 때', impact: '장애', ok: false } : { stop: 'test', where: 'CI의 테스트 단계', impact: '없음', ok: false };
-    return p === 'cicd' ? { stop: 'health', where: '배포 직후 헬스 체크', impact: '없음 (기존 버전이 계속 응답)', ok: false } : { stop: 'prod', where: '운영 (배포 직후)', impact: '장애', ok: false };
+    if (b === 'env') return p === 'manual' ? { stop: 'prod', where: '운영 (배포 직후 시작 실패)', impact: '장애', ok: false } : { stop: 'test', where: 'CI의 테스트 단계', impact: '없음', ok: false };
+    return p === 'cicd' ? { stop: 'health', where: '배포 직후 헬스 체크', impact: '없음 (기존 버전이 계속 응답)', ok: false } : p === 'ci' ? { stop: 'human', where: '배포 뒤 사람이 확인할 때', impact: '없음 (기존 버전이 계속 응답)', ok: false } : { stop: 'prod', where: '운영 (배포 직후 시작 실패)', impact: '장애', ok: false };
   },
   simulate: function (c) {
     var R = this.result(c), p = c.pipe, b = c.bug, ev = [], sum = [], hands = [], S = { stages: [] };
@@ -44,7 +44,7 @@ Lab.register({
         push('테스트', '건너뜀', '-', '급해서 테스트를 돌리지 않았습니다. 테스트를 돌릴지 말지가 사람의 기억과 성의에 달려 있습니다.', b === 'test' ? 'bad' : '');
         hands.push('서버에 복사', '재시작');
         push('배포', '완료', '사람', '빌드한 파일을 운영 서버에 복사하고 재시작합니다. 어떤 코드가 올라갔는지는 그 개발자만 압니다.', '');
-        if (b === 'none') push('운영', '정상', '-', '새 버전이 정상 동작합니다. 이번에는 운이 좋았습니다.', 'good');
+        if (b === 'none') push('운영', '정상', '-', '새 버전이 정상 동작합니다. 다만 서버가 한 대뿐이라, 재시작하는 동안 들어온 요청은 응답을 받지 못했습니다.', 'good');
         else { hands.push('원인 찾기', '이전 파일을 찾아 되돌리기'); push('운영', '장애', '사용자가 발견', { test: '기존 기능이 망가진 채 운영에 올라갔습니다. 사용자 신고로 알게 됩니다.', env: '운영 서버에는 그 파일이 없습니다. 애플리케이션이 시작하다 죽습니다.', runtime: '운영 설정에서만 생기는 문제로 애플리케이션이 시작하지 못합니다.' }[b] + ' 개발자가 원인을 찾고, 이전 파일을 찾아 다시 올려야 합니다.', 'bad'); }
       }
     } else {
@@ -64,7 +64,7 @@ Lab.register({
             hands.push('배포 명령 실행');
             push('배포', '완료', '사람', 'CI는 여기까지입니다. 배포는 사람이 결과물을 골라 직접 명령합니다.', '');
             if (b === 'none') push('운영', '정상', '-', '새 버전이 정상 동작합니다.', 'good');
-            else { hands.push('장애 확인', '이전 버전으로 되돌리기'); push('운영', '장애', '사람이 발견', '새 버전이 운영 설정에서 시작하지 못합니다. 사람이 알아채고 이전 이미지로 되돌립니다. 이전 결과물이 이름표와 함께 남아 있어 되돌리기는 쉽습니다.', 'bad'); }
+            else { hands.push('배포가 끝나지 않는 것을 확인', '이전 버전으로 되돌리기'); push('배포 확인', '멈춤', '사람이 발견', '새 버전이 운영 설정에서 시작하지 못해 준비 상태 확인을 통과하지 못합니다. 롤링 업데이트는 새 버전이 준비되기 전에는 기존 버전을 내리지 않으므로 사용자는 계속 기존 버전의 응답을 받지만, 배포는 끝나지 않은 채 멈춰 있습니다. 사람이 배포 상태를 보고 알아채서 이전 이미지로 되돌립니다. 이전 결과물이 이름표와 함께 남아 있어 되돌리기는 쉽습니다.', 'bad'); }
           } else {
             push('배포', '진행', '자동', '병합되자 자동으로 새 버전을 서버에 올리기 시작합니다. 새 버전이 준비될 때까지 기존 버전이 계속 요청을 받습니다.', '');
             if (b === 'none') { push('헬스 체크', '통과', '자동', '새 버전이 "요청 받을 준비가 됐다"고 응답합니다. 트래픽을 새 버전으로 넘기고 기존 버전을 내립니다.', 'good'); push('운영', '정상', '-', '사람은 코드를 올리고 리뷰만 했습니다. 나머지는 매번 같은 순서로 자동 실행됐습니다.', 'good'); }
@@ -75,7 +75,7 @@ Lab.register({
     }
     if (!auto && R.impact === '장애') sum.push('손으로 하면 확인 단계를 건너뛸 수 있고, 건너뛴 것을 아무도 모릅니다. 문제는 가장 비싼 곳인 운영에서 발견됩니다.');
     if (auto && (R.stop === 'build' || R.stop === 'test')) sum.push('CI(지속적 통합)는 코드를 올릴 때마다 깨끗한 환경에서 빌드와 테스트를 자동으로 돌려, 문제를 병합 전에 찾습니다. 문제는 일찍 찾을수록 고치는 비용이 작습니다.');
-    if (p === 'ci' && b === 'runtime') sum.push('CI는 병합까지만 지킵니다. 배포와 그 뒤의 확인은 여전히 사람의 일로 남습니다.');
+    if (p === 'ci' && b === 'runtime') sum.push('CI는 병합까지만 지킵니다. 배포와 그 뒤의 확인은 여전히 사람의 일로 남습니다. 사용자에게 장애가 가지 않은 것은 쿠버네티스의 롤링 업데이트와 readiness 검사가 기존 버전을 남겨 두었기 때문이고, 사람이 알아챌 때까지 배포는 멈춘 채로 남습니다.');
     if (p === 'cicd' && b === 'runtime') sum.push('CD(지속적 배포)는 배포와 확인, 되돌리기까지 같은 절차로 자동화합니다. 자동으로 되돌리려면 헬스 체크와 무중단 배포 방식이 함께 갖춰져 있어야 합니다.');
     if (b === 'none') sum.push('문제가 없을 때의 차이는 사람이 한 일의 수와 기록입니다. 자동화하면 누가 해도 같은 순서로 실행되고, 어떤 커밋이 언제 배포됐는지 남습니다.');
     sum.push('파이프라인이 걸러 주는 것은 테스트와 점검으로 확인할 수 있는 문제까지입니다. 테스트가 없는 기능의 버그는 CI가 있어도 통과합니다.');
@@ -99,5 +99,5 @@ Lab.register({
     if (!n) P.text('hint', 340, 90, '실행을 누르면 단계를 하나씩 진행합니다', { cls: 'mut', anchor: 'middle' });
     P.note('초록은 기계가 자동으로 한 단계, 파랑은 사람이 한 단계(또는 결과 상태), 빨강은 실패하거나 장애가 난 단계, 점선은 건너뛴 단계입니다. 빨간 단계가 왼쪽에 있을수록 문제를 일찍 찾은 것입니다.');
   },
-  assume: '개념을 설명하기 위한 모델이며 실제 CI/CD 도구를 실행해 확인한 결과는 아닙니다. "손으로"에서 테스트를 건너뛴 것은 흔한 사고를 가정한 것이고, 손으로 해도 테스트를 돌리면 같은 문제를 잡을 수 있습니다. 헬스 체크 실패 시의 자동 되돌리기는 파이프라인과 배포 도구에 그렇게 구성했을 때의 동작입니다. 코드의 워크플로는 구조를 보여 주기 위한 예시로, 인증과 캐시 같은 실제에 필요한 단계는 뺐습니다. 워크플로의 actions/checkout@v7과 actions/setup-java@v6은 2026-10-26에 각 액션의 GitHub 저장소 README(github.com/actions/checkout, github.com/actions/setup-java)의 사용 예시와 대조한 메이저 버전입니다. setup-java README는 v6을 최신 안정 버전이라 하고 v1~v4는 사용 중단(deprecated)으로 표시하고 v6으로 올리라고 적고 있습니다.',
+  assume: '열다섯 가지 조합 모두 실제 도구로 실행해 확인했습니다. 예시로 만든 쇼핑 서버(자바 21)와 JUnit 5.13.4 테스트 두 개를 git 저장소에 넣고(GitHub 대신 이 PC 안의 저장소), 화면의 ./gradlew 대신 같은 일을 하는 Gradle 8.14.3을 직접 실행했습니다. 내 PC와 CI는 모두 eclipse-temurin:21-jdk 컨테이너이고, CI는 매번 빈 홈 폴더와 빈 Gradle 캐시로 새로 시작해 방금 clone한 코드만 가졌습니다(GitHub Actions의 ubuntu-latest 대신). 포장은 docker build로 커밋 번호를 이름표로 단 이미지를 만들었고(docker push 대신 쿠버네티스 노드에 직접 넣음), 손으로 하는 배포는 운영 서버 역할의 컨테이너 한 대에 jar를 복사하고 재시작했습니다(scp와 systemctl 대신 docker cp와 docker restart). CI와 CI/CD의 운영은 쿠버네티스 1.37.0(kind)의 Deployment(복제본 2개, readinessProbe, 기본 롤링 업데이트. 화면에 없어서 따로 만듦)이고, CI/CD의 배포는 화면의 deploy 작업의 run 줄을 그대로 bash로 실행했습니다(kubectl rollout status --timeout=2m가 실패하자 rollout undo로 되돌리고 실패로 끝남). CI에서 사람이 한 배포는 kubectl set image로 같은 Deployment를 바꾼 것입니다. 배포하는 동안 운영에 0.05초마다 요청을 보냈습니다. 손으로 재시작하면 문제가 없어도 요청 2~3건이 실패했고, 테스트로 잡히는 버그는 틀린 값(9900)을, 내 PC에만 있는 파일과 운영 설정의 문제는 시작 실패를 냈습니다. 쿠버네티스에서는 시작하지 못한 새 버전이 준비되지 않아 기존 버전이 계속 응답했고, 실패한 요청이 없었습니다. "손으로"에서 테스트를 건너뛴 것은 흔한 사고를 가정한 것이고, 손으로 해도 테스트를 돌리면 같은 문제를 잡을 수 있습니다. 사람이 한 일(리뷰와 병합, 배포 명령, 확인과 되돌리기)은 실습의 순서대로 이 대조 프로그램이 대신 실행했습니다. 코드의 워크플로는 구조를 보여 주기 위한 예시로, 인증과 캐시 같은 실제에 필요한 단계는 뺐습니다. 워크플로의 actions/checkout@v7과 actions/setup-java@v6은 2026-10-26에 각 액션의 GitHub 저장소 README(github.com/actions/checkout, github.com/actions/setup-java)의 사용 예시와 대조한 메이저 버전입니다. setup-java README는 v6을 최신 안정 버전이라 하고 v1~v4는 사용 중단(deprecated)으로 표시하고 v6으로 올리라고 적고 있습니다.',
 });

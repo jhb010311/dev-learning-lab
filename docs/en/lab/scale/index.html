@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=987507bd39">
+<link rel="stylesheet" href="../../app.css?v=3306b8b251">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — Raising the specifications of one server cannot go beyond the largest machine you can buy, and if that one server fails, the whole service stops. Scaling out puts several of the same server in place and lets a load balancer split requests among them, so that adding servers raises the throughput, and even if one drops out, the remaining servers take over the requests.</p>
 <p><b>Where it's used today</b> — In a web service where requests come in a rush, such as a sale event or ticket booking, run several application servers with a load balancer in front. In the cloud, it is used together with autoscaling, which changes the number of servers automatically according to load. For a database that is hard to split across several machines, reduce the load separately with scale up, read-only replicas, and a cache.</p>
 <p>Scaling out means adding more servers to share the load instead of making one server bigger. A load balancer distributes requests across several servers, and each request uses the database once. This lab shows how far the throughput grows as you add servers, and which part becomes the bottleneck first.</p>
-<p>Conceptual model · Example numbers chosen to show the relationships</p>
+<p>Partly checked against real execution · 108 combinations were actually run with nginx 1.27.5, 1 to 8 Spring Boot 4.1.1 servers, and Redis 8 playing the database, and compared; all 72 with 100 and 1,000 requests per second matched, while the 36 with 4,000 per second were run at a quarter of the scale and 1 or 2 of them went beyond the tolerance (2%) in each run; the capacities were set as per-second allowances with Bucket4j and Redis</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Scale up and scale out</dt>
@@ -85,7 +85,7 @@ server {
 # One server: handles 400 requests per second
 # DB: handles 2000 requests per second (1 query per request)</pre>
 <h2>Assumptions of this model</h2>
-<p>This model simplifies things: every request weighs the same, and one request uses one database query. The load balancer is assumed to divide requests evenly and to have no limit of its own (in practice, load balancers are also made redundant). Requests beyond capacity are only counted as &quot;not handled&quot;; in practice, as the load gets closer to the limit, the waiting time grows sharply first. The numbers are examples to show the relationships, not measured values.</p>
+<p>This model simplifies things: every request weighs the same, and one request uses one database query. The load balancer is assumed to divide requests evenly and to have no limit of its own (in practice, load balancers are also made redundant). Requests beyond capacity are only counted as &quot;not handled&quot;; in practice, as the load gets closer to the limit, the waiting time grows sharply first. The 108 combinations (100, 1,000, and 4,000 requests, 1, 2, and 8 servers, two specs, three databases, with and without a failure) were actually run and compared. The load balancer was nginx 1.27.5, and its settings are the nginx settings on the screen with only the server addresses changed (round robin, default max_fails and fail_timeout, plus upstream keepalive, which is not on the screen). The servers were an example program built with Spring Boot 4.1.1, and Redis 8 played the database, receiving one command per request. The capacities are settings of this lab, so they were set directly: for one server, a Bucket4j 8.23 token bucket (refilled with the set number at the start of every second), and for the database, a Lua script in Redis that counts per second, with requests beyond them rejected at once. Requests were sent evenly at the set rate for 3 seconds starting on a full second and the 200 responses were counted. For the 72 combinations with 100 and 1,000 requests per second, the throughput matched the model within 2% of the request rate, and the load of one server within 2 percentage points. Sending 4,000 requests per second as is made the requests pile up in Docker on this computer, so for those 36 combinations, the number of requests and the capacities were all reduced to a quarter and the results were multiplied by 4. Even so, in combinations with many excess requests, requests handled late used the share of the next second, or the database rejected some at the boundary, so in each of two runs a different 1 or 2 combinations went beyond 2% (throughput up to about 20% higher than the model). So this lab is only partly checked by running. The dead server was a server whose container exists but whose program is not listening, so the connection is refused; nginx sent the requests that went to it to another server, and users saw no error. nginx (the open source edition) removes a server that failed while it was sending requests like this, and does not run health checks that ask for the state periodically.</p>
 <p>Previous lab: <a href="../../lab/tls/">TLS handshake</a> · Next lab: <a href="../../lab/revproxy/">Proxies and reverse proxies</a></p>
   </div>
 
@@ -178,6 +178,6 @@ server {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=987507bd39"></script>
+<script src="../../app.js?v=3306b8b251"></script>
 </body>
 </html>

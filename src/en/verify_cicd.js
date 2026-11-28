@@ -1,1 +1,1 @@
-Lab.verify({ cicd: ['model', 'A conceptual model (not checked against real tools)'] });
+Lab.verify({ cicd: ['run', 'The build, test, packaging, and deployment of the fifteen combinations were actually run on this computer with git, Gradle 8.14.3, JUnit 5.13.4, Docker, and Kubernetes 1.37.0 (kind) and compared; the same steps as GitHub Actions ran in fresh containers, and the CI/CD deployment ran the kubectl commands on the screen as they are'] });

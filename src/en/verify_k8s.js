@@ -1,1 +1,1 @@
-Lab.verify({ k8s: ['doc', 'The official Kubernetes documentation'] });
+Lab.verify({ k8s: ['run', 'The Deployment on the screen was applied as it is to a Kubernetes 1.37.0 cluster started with kind 0.33.0 (three worker nodes), and the five events were actually caused and compared (Pod replacement, eviction and re-creation after a node failure, container restart after a failed liveness probe, removal from and return to the Service targets after a failed readiness probe)'] });

@@ -27,16 +27,16 @@ Lab.register({
     if (c.what === 'kill') {
       pods[1].st = '죽음'; pods[1].svc = false; push('shop-b Pod가 사라졌습니다(예: 노드의 자원이 모자라 쫓겨남). Service는 이 Pod로 요청을 보내지 않게 됩니다. 실제 Pod 수는 2개가 됐습니다.', 'bad');
       push('컨트롤러가 상태를 비교합니다. 원하는 수 3, 실제 2. 하나가 모자랍니다. 누가 알려 주지 않아도 이 비교는 계속 반복되고 있습니다.', '');
-      pods[1] = { n: 'shop-d', node: '노드 1', st: '시작 중', svc: false }; push('새 Pod shop-d를 만듭니다. 스케줄러가 여유 있는 노드를 골라 배치하고, 그 노드의 kubelet이 컨테이너를 띄웁니다. 사라진 Pod를 살리는 것이 아니라 새것으로 교체합니다.', '');
+      pods[1] = { n: 'shop-d', node: '노드 3', st: '시작 중', svc: false }; push('새 Pod shop-d를 만듭니다. 스케줄러가 여유 있는 노드(여기서는 Pod가 하나도 없는 노드 3)를 골라 배치하고, 그 노드의 kubelet이 컨테이너를 띄웁니다. 사라진 Pod를 살리는 것이 아니라 새것으로 교체합니다.', '');
       pods[1].st = '실행 중'; pods[1].svc = true; push('shop-d가 준비 상태 검사(readiness)를 통과했습니다. Service가 요청을 보내기 시작합니다. 다시 3개입니다.', 'good');
-      did = '새 Pod 1개 생성'; sum.push('사람이 손대지 않았는데 Pod가 다시 3개가 됐습니다. 이것이 자가 치유입니다. Pod는 언제든 죽고 교체될 수 있는 일회용으로 다룹니다. 그래서 Pod가 교체되면 컨테이너 안의 파일과 세션은 사라지므로 상태는 외부 저장소(볼륨, DB, Redis)에 두고, Pod의 IP 대신 Service의 고정된 이름으로 접근합니다.');
+      did = '새 Pod 1개 생성'; sum.push('사람이 손대지 않았는데 Pod가 다시 3개가 됐습니다. 이것이 자가 치유입니다. Pod는 언제든 죽고 교체될 수 있는 일회용으로 다룹니다. 그래서 Pod가 교체되면 컨테이너 안의 파일과 세션은 사라지므로 상태는 외부 저장소(볼륨, DB, Redis)에 두고, Pod의 IP 대신 Service의 고정된 이름으로 접근합니다. 한편 Pod는 그대로 두고 컨테이너의 프로세스만 죽으면, 새 Pod를 만들지 않고 kubelet이 같은 Pod 안에서 컨테이너를 다시 시작합니다.');
     }
     if (c.what === 'node') {
-      pods[1].st = '죽음'; pods[1].svc = false; pods[2].st = '죽음'; pods[2].svc = false; push('노드 2가 통째로 꺼졌습니다. 그 위에 있던 shop-b, shop-c와 연락이 끊깁니다. 남은 것은 노드 1의 shop-a 하나입니다.', 'bad');
-      push('컨트롤 플레인이 노드 2의 응답 없음을 감지하고, 일정 시간 뒤 그 노드의 Pod들을 사라진 것으로 판정합니다. 원하는 수 3, 실제 1.', '');
-      pods[1] = { n: 'shop-d', node: '노드 1', st: '시작 중', svc: false }; pods[2] = { n: 'shop-e', node: '노드 3', st: '시작 중', svc: false }; push('모자란 2개를 살아 있는 노드에 새로 만듭니다.', '');
-      pods[1].st = '실행 중'; pods[1].svc = true; pods[2].st = '실행 중'; pods[2].svc = true; push('새 Pod들이 준비되어 요청을 받습니다. 그 사이 shop-a 혼자 요청을 감당했습니다.', 'good');
-      did = '새 Pod 2개를 다른 노드에 생성'; sum.push('노드 장애에도 견디려면 Pod가 여러 노드에 흩어져 있어야 합니다. 세 개가 모두 한 노드에 있었다면 서비스가 잠시 완전히 멈췄을 것입니다.');
+      pods[1].st = '연락 끊김'; pods[2].st = '연락 끊김'; push('노드 2가 통째로 꺼졌습니다. 그 위에 있던 shop-b, shop-c와 연락이 끊깁니다. Service는 아직 두 Pod를 대상에서 빼지 않아서, 그리로 간 요청은 응답을 받지 못합니다.', 'bad');
+      pods[1].st = '죽음'; pods[1].svc = false; pods[2].st = '죽음'; pods[2].svc = false; push('컨트롤 플레인이 노드 2의 응답이 끊긴 것을 알아채고(기본 설정에서 약 50초) 노드를 NotReady로 바꿉니다. 그 위의 Pod들은 준비되지 않은 것으로 표시되어 Service의 대상에서 빠집니다. Pod를 지운 것은 아니어서 아직 새 Pod를 만들지 않고, 요청은 shop-a 혼자 받습니다.', '');
+      pods.push({ n: 'shop-d', node: '노드 1', st: '시작 중', svc: false }); pods.push({ n: 'shop-e', node: '노드 3', st: '시작 중', svc: false }); push('노드가 응답하지 않은 채 5분(Pod에 자동으로 붙는 toleration의 기본값 300초)이 지나면 두 Pod에 삭제 표시가 붙습니다. 원하는 수 3, 실제 1이 되어, 모자란 2개를 살아 있는 노드에 새로 만듭니다. 옛 Pod 둘은 노드가 꺼져 있어 지워지지 못하고 Terminating으로 남습니다.', '');
+      pods[3].st = '실행 중'; pods[3].svc = true; pods[4].st = '실행 중'; pods[4].svc = true; push('새 Pod들이 준비되어 요청을 받습니다. 그 사이 6분 가까이 shop-a 혼자 요청을 감당했습니다.', 'good');
+      did = '새 Pod 2개를 다른 노드에 생성'; sum.push('노드 장애에도 견디려면 Pod가 여러 노드에 흩어져 있어야 합니다. 세 개가 모두 한 노드에 있었다면 서비스가 몇 분 동안 완전히 멈췄을 것입니다. 노드 장애는 감지와 축출에 기본 설정으로 몇 분이 걸리므로, 그동안 남은 Pod가 요청을 감당할 수 있어야 합니다.');
     }
     if (c.what === 'scale') {
       want = 5; human = 'replicas 숫자 수정'; push('운영자가 Deployment의 replicas를 5로 고쳤습니다. 한 일은 "원하는 상태"의 숫자를 바꾼 것뿐입니다. Pod를 직접 만들라는 명령은 하지 않았습니다.', '');
@@ -46,9 +46,9 @@ Lab.register({
       did = '새 Pod 2개 생성'; sum.push('쿠버네티스에는 "무엇을 하라"가 아니라 "어떤 상태여야 한다"를 알려 줍니다(선언형). 복제본 수를 CPU 사용률에 따라 자동으로 바꿔 주는 것이 오토스케일러(HPA)입니다.');
     }
     if (c.what === 'hang') {
-      pods[1].st = '멈춤 (프로세스는 있음)'; push('shop-b의 애플리케이션이 교착 상태에 빠져 응답하지 않습니다. 프로세스는 살아 있어서 쿠버네티스가 보기에 컨테이너는 "실행 중"입니다. 그대로 두면 이 Pod로 간 요청은 계속 실패합니다.', 'bad');
-      pods[1].st = 'liveness 검사 실패'; pods[1].svc = false; push('kubelet이 주기적으로 보내는 liveness 검사가 연속으로 실패합니다. "이 컨테이너는 스스로 회복할 수 없는 상태"라고 판단합니다.', '');
-      pods[1].st = '컨테이너 재시작 중'; push('kubelet이 그 컨테이너를 강제로 종료하고 같은 Pod 안에서 다시 시작합니다.', '');
+      pods[1].st = '멈춤 (프로세스는 있음)'; push('shop-b의 애플리케이션에서 요청을 처리하는 스레드가 모두 멈춰(예: 교착 상태) 응답하지 않습니다. 프로세스는 살아 있어서 쿠버네티스가 보기에 컨테이너는 "실행 중"입니다. 그대로 두면 이 Pod로 간 요청은 계속 실패합니다.', 'bad');
+      pods[1].st = 'liveness 검사 실패'; pods[1].svc = false; push('kubelet이 주기적으로 보내는 liveness 검사(기본 10초마다, 1초 안에 응답이 없으면 실패)가 세 번 연속 실패합니다. "이 컨테이너는 스스로 회복할 수 없는 상태"라고 판단합니다. 같은 때 readiness 검사도 실패해 Service의 대상에서 빠집니다.', '');
+      pods[1].st = '컨테이너 재시작 중'; push('kubelet이 그 컨테이너에 종료 신호(SIGTERM)를 보냅니다. 멈춘 요청이 끝나지 않아 애플리케이션이 스스로 끝나지 못하자, 기다리는 한도(기본 30초)가 지난 뒤 강제로 종료하고(SIGKILL, 종료 코드 137) 같은 Pod 안에서 다시 시작합니다.', '');
       pods[1].st = '실행 중'; pods[1].svc = true; push('애플리케이션이 다시 떠서 검사를 통과하고 요청을 받습니다.', 'good');
       did = '컨테이너 재시작'; sum.push('liveness 검사는 "재시작하면 나아지는 문제"를 잡기 위한 것입니다. DB 연결 같은 외부 의존성을 liveness에 넣으면 DB 장애 때 모든 Pod가 끝없이 재시작되므로, 애플리케이션 자체의 상태만 보게 합니다.');
     }
@@ -59,7 +59,7 @@ Lab.register({
       did = '요청 대상에서 뺐다가 다시 포함'; sum.push('readiness 검사는 "잠깐 못 받을 뿐 곧 괜찮아지는 상태"를 다룹니다. 기동 직후 준비가 덜 됐을 때나 배포 중에도 같은 원리로 요청을 막습니다. liveness는 재시작, readiness는 요청 차단이라는 차이가 핵심입니다.');
     }
     sum.push('컨트롤러는 원하는 상태와 실제 상태를 끊임없이 비교해 차이를 메웁니다. 이 반복이 쿠버네티스의 기본 동작 원리입니다.');
-    return { events: ev, summary: sum, row: [did, human, pods.length + '개'] };
+    return { events: ev, summary: sum, row: [did, human, pods.filter(function (p) { return p.st === '실행 중'; }).length + '개'] };
   },
   render: function (v, sim, t, H, shown) {
     var last = shown[shown.length - 1], s = last ? last.snap : null;
@@ -85,5 +85,5 @@ Lab.register({
     });
     P.note('초록 화살표는 Service가 요청을 보내는 Pod입니다. 새 Pod는 준비가 끝난 뒤에야 화살표가 연결됩니다.');
   },
-  assume: '복제본 3개, 노드 세 대의 단순한 구성입니다. 감지와 복구에 걸리는 시간은 표시하지 않았습니다(노드 장애는 감지 후 Pod를 옮기기까지 기본 설정으로 수 분이 걸립니다). Deployment, 컨트롤러, 두 가지 검사의 동작은 쿠버네티스 공식 문서의 설명을 따랐습니다. 실제 클러스터에서 실행한 결과는 아닙니다.',
+  assume: '복제본 3개, 노드 세 대의 단순한 구성입니다. 다섯 가지 모두 실제 쿠버네티스 1.37.0 클러스터(kind 0.33.0으로 이 PC의 Docker 위에 띄운 컨트롤 플레인 1대와 워커 노드 3대)에 화면의 Deployment를 그대로 넣고(이미지 이름만 바꿈) 실행해 확인했습니다. 애플리케이션은 스프링 부트 4.1.1과 액추에이터로 예시로 만든 프로그램이고, /actuator/health/liveness와 readiness는 스프링 부트가 쿠버네티스 위에서 도는 것을 알아채고 스스로 켰습니다. 화면에 없는 Service(포트 80에서 8080으로)는 따로 만들었습니다. 처음 배치(노드 1에 하나, 노드 2에 둘)는 노드 3을 잠시 스케줄 금지로 두고 Pod를 띄워 만들었습니다. 사건은 이렇게 일으켰습니다: Pod를 Eviction API로 쫓아냄, 노드 2의 컨테이너를 멈춤, replicas를 5로 고친 YAML을 다시 적용, 톰캣의 요청 스레드를 모두 멈춤, 스프링 부트에 ReadinessState.REFUSING_TRAFFIC을 알림(DB 연결이 끊긴 상황을 대신함). 걸린 시간은 이 PC에서 잰 값으로, 쫓겨난 Pod의 교체는 약 12초, 멈춘 애플리케이션은 약 30초 뒤 Service에서 빠지고 약 60초 뒤 재시작되어 약 70초 뒤 다시 요청을 받았고, 노드 장애는 약 58초 뒤 Service에서 빠지고 약 355초 뒤 새 Pod가 만들어져 약 371초 뒤 3개가 됐습니다(노드 감지 시간과 toleration 300초는 기본 설정). 새 Pod가 놓인 노드는 그때 스케줄러가 정한 것입니다. 컨테이너의 프로세스만 죽인 경우(PID 1에 SIGTERM)는 같은 Pod에서 재시작 수가 1 늘었습니다. Deployment, 컨트롤러, 두 가지 검사의 정의는 쿠버네티스 공식 문서를 따랐습니다.',
 });

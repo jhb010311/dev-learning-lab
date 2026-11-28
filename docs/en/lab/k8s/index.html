@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=987507bd39">
+<link rel="stylesheet" href="../../app.css?v=3306b8b251">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — When you run containers on several servers, every time a container dies or a server goes down, a person has to notice it, decide which server to start it on again, and issue the command. Handling night-time failures or dozens of containers by hand this way is difficult. Kubernetes has the cluster repeat that judgment and action by itself, so a person does not have to issue a command each time.</p>
 <p><b>Where it's used today</b> — It is used where services built as containers run spread across several servers. Common uses are rolling updates that replace Pods with the new version one after another at deployment, autoscaling that increases the number of copies according to load, and failure handling combined with the liveness and readiness probes of Spring Boot Actuator. For a small service running on one or two servers the operating burden is large, so a simpler tool such as Docker Compose is sometimes used instead.</p>
 <p>In Kubernetes, you write down the state you want, such as &quot;run 3 copies of this application&quot;. Kubernetes keeps watching the actual state, and when it differs from the desired state, it corrects it by itself. Replacing a dead Pod with a new one without anyone stepping in, as happens here, is called self-healing.</p>
-<p>Checked against documentation and standards · The official Kubernetes documentation</p>
+<p>Checked against real execution · The Deployment on the screen was applied as it is to a Kubernetes 1.37.0 cluster started with kind 0.33.0 (three worker nodes), and the five events were actually caused and compared (Pod replacement, eviction and re-creation after a node failure, container restart after a failed liveness probe, removal from and return to the Service targets after a failed readiness probe)</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Kubernetes</dt>
@@ -66,12 +66,12 @@
 <li>This is the normal state. The Deployment says &quot;3 replicas&quot;, and 3 Pods are actually running, spread across two of the three nodes (Node 1 and Node 2). The Service divides requests among the three Pods.</li>
 <li>The shop-b Pod is gone (for example, it was evicted because the node ran short of resources). The Service stops sending requests to this Pod. The actual number of Pods is now 2.</li>
 <li>The controller compares the states. Desired: 3, actual: 2. One Pod is missing. No one has to tell it, because this comparison keeps repeating.</li>
-<li>A new Pod, shop-d, is created. The scheduler picks a node with room and places the Pod there, and the kubelet on that node starts the container. The Pod that disappeared is not revived. It is replaced with a new one.</li>
+<li>A new Pod, shop-d, is created. The scheduler picks a node with room (here Node 3, which has no Pods) and places the Pod there, and the kubelet on that node starts the container. The Pod that disappeared is not revived. It is replaced with a new one.</li>
 <li>shop-d passed its readiness probe. The Service starts sending requests to it. There are 3 Pods again.</li>
 </ol>
 <h3>Result of this run</h3>
 <ul>
-<li>The number of Pods is back to 3 although nobody stepped in. This is self-healing. Treat a Pod as disposable: it can die and be replaced at any time. So keep state in external storage (a volume, a DB, Redis), because files and sessions inside a container are lost when a Pod is replaced, and reach Pods through the fixed name of a Service, not through a Pod's IP.</li>
+<li>The number of Pods is back to 3 although nobody stepped in. This is self-healing. Treat a Pod as disposable: it can die and be replaced at any time. So keep state in external storage (a volume, a DB, Redis), because files and sessions inside a container are lost when a Pod is replaced, and reach Pods through the fixed name of a Service, not through a Pod's IP. On the other hand, if the Pod stays and only the process in the container dies, no new Pod is created: the kubelet restarts the container inside the same Pod.</li>
 <li>The controller keeps comparing the desired state with the actual state and closes the gap. This loop is the basic principle of how Kubernetes works.</li>
 </ul>
 <h2>Code</h2>
@@ -94,7 +94,7 @@ spec:
           readinessProbe:       # if it fails, only exclude it from request targets
             httpGet: { path: /actuator/health/readiness, port: 8080 }</pre>
 <h2>Assumptions of this model</h2>
-<p>This is a simple setup with 3 replicas and three nodes. The time it takes to detect a failure and recover is not shown (after a node failure is detected, it takes several minutes with the default settings before the Pods are moved). The behavior of the Deployment, the controller, and the two kinds of probes follows the explanations in the official Kubernetes documentation. It is not the result of running on a real cluster.</p>
+<p>This is a simple setup with 3 replicas and three nodes. All five cases were checked by applying the Deployment on the screen as it is (only the image name changed) to a real Kubernetes 1.37.0 cluster (one control plane node and three worker nodes started with kind 0.33.0 on Docker on this computer) and running them. The application is an example program built with Spring Boot 4.1.1 and Actuator, and Spring Boot turned on /actuator/health/liveness and readiness by itself after detecting that it runs on Kubernetes. The Service (port 80 to 8080), which is not on the screen, was created separately. The starting placement (one Pod on Node 1, two on Node 2) was made by starting the Pods while Node 3 was temporarily cordoned. The events were caused like this: evicting a Pod through the Eviction API, stopping the container of Node 2, applying the YAML again with replicas changed to 5, blocking all the Tomcat request threads, and publishing ReadinessState.REFUSING_TRAFFIC to Spring Boot (standing in for a lost database connection). The times are values measured on this computer: an evicted Pod was replaced in about 12 seconds; the hung application left the Service after about 30 seconds, was restarted after about 60 seconds, and received requests again after about 70 seconds; after the node failure, the Pods left the Service after about 58 seconds, new Pods were created after about 355 seconds, and there were 3 again after about 371 seconds (the node detection time and the toleration of 300 seconds are the defaults). The node a new Pod lands on is what the scheduler decided at that time. When only the process in the container was killed (SIGTERM to PID 1), the restart count of the same Pod went up by 1. The definitions of the Deployment, the controller, and the two kinds of probes follow the official Kubernetes documentation.</p>
 <p>Previous lab: <a href="../../lab/container/">Containers and virtual machines</a> · Next lab: <a href="../../lab/pct/">Averages and percentiles</a></p>
   </div>
 
@@ -187,6 +187,6 @@ spec:
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=987507bd39"></script>
+<script src="../../app.js?v=3306b8b251"></script>
 </body>
 </html>

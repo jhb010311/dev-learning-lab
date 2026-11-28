@@ -19,7 +19,7 @@ Lab.register({
   ],
   code: function (c) {
     if (c.kind === 'vm') return '# 가상 머신 ' + c.n + '대\n# 각 VM: 가상 하드웨어 + 게스트 OS(커널 포함) + JDK + app.jar\n\n$ ssh vm-1\n$ java -jar app.jar';
-    return '# Dockerfile\nFROM eclipse-temurin:21-jre           # JRE가 들어 있는 기본 이미지\nCOPY build/libs/app.jar app.jar\nENTRYPOINT ["java", "-jar", "app.jar"]\n\n# 실행 (컨테이너 ' + c.n + '개)\n$ docker run -d --memory=' + c.limit + 'm my-app:1.0';
+    return '# Dockerfile\n# JRE가 들어 있는 기본 이미지\nFROM eclipse-temurin:21-jre\nCOPY build/libs/app.jar app.jar\n# 힙의 최대 크기를 384MB로 정함\nENTRYPOINT ["java", "-Xmx384m", "-jar", "app.jar"]\n\n# 실행 (컨테이너 ' + c.n + '개, 스왑 없이 메모리 ' + c.limit + 'MB까지)\n$ docker run -d --memory=' + c.limit + 'm --memory-swap=' + c.limit + 'm my-app:1.0';
   },
   label: function (c) { return (c.kind === 'vm' ? '가상 머신 ' : '컨테이너 ') + c.n + '개' + (c.kind === 'container' ? ' · 제한 ' + c.limit + 'MB' : ''); },
   columns: ['올라간 운영체제(커널)', '메모리 사용', '인스턴스 하나가 뜨는 데 걸리는 일', '결과'],
@@ -36,11 +36,11 @@ Lab.register({
       layers.push(['컨테이너 런타임 (Docker 등)', 'hot']); push('컨테이너 런타임은 가상 하드웨어를 만들지 않습니다. 호스트 커널의 기능으로 프로세스를 격리해서 실행할 뿐입니다.', '');
       for (var j = 1; j <= c.n; j++) {
         inst.push(['컨테이너 ' + j, '이미지 준비', 'b']); push('컨테이너 ' + j + ': 이미지(애플리케이션과 실행에 필요한 파일 묶음)를 읽기 전용으로 깔고, 그 위에서 프로세스를 시작합니다. 운영체제를 부팅하지 않으므로 프로세스 하나를 띄우는 시간이면 됩니다. 같은 이미지는 컨테이너끼리 공유합니다.', '');
-        if (+c.limit < APP) { inst[j - 1] = ['컨테이너 ' + j, 'OOMKilled (메모리 제한 초과)', 'r']; killed = true; push('컨테이너 ' + j + ': 애플리케이션이 400MB를 쓰려 했지만 제한이 ' + c.limit + 'MB입니다. 커널(cgroups)이 제한을 넘은 프로세스를 강제로 종료합니다. 자바의 OutOfMemoryError도 없이 프로세스가 통째로 사라질 수 있습니다.', 'bad'); }
-        else { inst[j - 1] = ['컨테이너 ' + j, '프로세스(JRE + app) · 제한 ' + c.limit + 'MB', 'd']; mem += APP; push('컨테이너 ' + j + ': 실행 중입니다. 네임스페이스 덕분에 이 프로세스는 자기만의 파일 시스템, 네트워크, 프로세스 목록을 가진 것처럼 보이지만, 실제로는 호스트 커널 위의 평범한 프로세스입니다.', 'good'); }
+        if (+c.limit < APP) { inst[j - 1] = ['컨테이너 ' + j, 'OOMKilled (메모리 제한 초과)', 'r']; killed = true; push('컨테이너 ' + j + ': 힙의 최대 크기를 -Xmx384m로 정해 두었으므로 JVM은 컨테이너 제한과 상관없이 힙을 늘리고, 애플리케이션이 약 400MB를 쓰려다 제한 ' + c.limit + 'MB에 닿습니다. 스왑도 막아 두었으므로(--memory-swap) 커널(cgroups)이 제한을 넘은 프로세스를 강제로 종료합니다. 종료 코드는 137이고, 로그에는 자바의 OutOfMemoryError가 남지 않습니다. 프로세스가 통째로 사라진 것입니다.', 'bad'); }
+        else { inst[j - 1] = ['컨테이너 ' + j, '프로세스(JRE + app) · 제한 ' + c.limit + 'MB', 'd']; mem += APP; push('컨테이너 ' + j + ': 실행 중입니다. 네임스페이스 덕분에 이 프로세스는 자기만의 파일 시스템, 네트워크, 프로세스 목록을 가진 것처럼 보이지만, 실제로는 호스트 커널 위의 평범한 프로세스입니다. 컨테이너 안에서 보면 이 자바 프로세스의 PID가 1이고, 보이는 프로세스도 자기 하나뿐입니다.', 'good'); }
       }
       sum.push('컨테이너는 커널을 공유하므로 가볍고 빨리 뜹니다. 대신 격리는 가상 머신보다 약하고, 호스트와 같은 종류의 커널에서만 동작합니다. "보이는 범위"는 네임스페이스가, "쓸 수 있는 자원량"은 cgroups가 나눕니다.');
-      if (killed) sum.push('메모리 제한보다 많이 쓰면 컨테이너가 강제 종료됩니다(OOMKilled). JVM의 힙 크기는 컨테이너 제한 안에 들어오도록 맞춰야 합니다. 요즘 JVM은 컨테이너 제한을 인식해 기본 힙 크기를 정하지만, 힙 외에 쓰는 메모리도 있어서 여유를 둬야 합니다.');
+      if (killed) sum.push('메모리 제한보다 많이 쓰면 커널이 컨테이너를 강제 종료합니다(OOMKilled, 종료 코드 137). 그래서 -Xmx는 힙 밖에서 쓰는 메모리까지 생각해 컨테이너 제한보다 충분히 작게 잡습니다. -Xmx를 적지 않으면 JVM이 컨테이너 제한을 보고 최대 힙을 작게 정해서(JDK 21, 256MB 제한에서 121MB), 이 애플리케이션은 커널이 종료하기 전에 자바의 OutOfMemoryError로 끝납니다. 또 --memory-swap 없이 --memory만 주면 Docker가 같은 크기의 스왑을 더 허용해서, 256MB 제한이어도 종료되지 않고 스왑을 쓰며 계속 돕니다.');
     }
     return { events: ev, summary: sum, row: [(vm ? 1 + c.n : 1) + '개', '약 ' + mem + 'MB', vm ? '운영체제 부팅 + 앱 시작' : '프로세스 시작', killed ? '강제 종료 (OOMKilled)' : '정상 실행'] };
   },
@@ -66,5 +66,5 @@ Lab.register({
     if (!s.layers.length) P.text('hint', 340, 180, '실행을 누르면 아래층부터 쌓습니다', { cls: 'mut', anchor: 'middle' });
     P.note(vm ? '아래에서 위로 쌓인 층입니다. 가상 머신은 인스턴스마다 파란 "게스트 OS" 층을 하나씩 따로 가집니다.' : '아래에서 위로 쌓인 층입니다. 컨테이너에는 게스트 OS 층이 없고, 모든 컨테이너가 맨 아래의 호스트 커널 하나를 함께 씁니다. 점선 상자는 서로 격리된 범위입니다.');
   },
-  assume: '메모리 수치(게스트 운영체제 약 1GB, 애플리케이션 약 400MB)와 부팅 시간은 차이의 방향을 보이기 위한 대략적인 예시이며 실제 값은 구성에 따라 크게 다릅니다. 컨테이너가 호스트 커널을 공유하고 네임스페이스와 cgroups로 격리된다는 점, 제한을 넘으면 커널이 프로세스를 종료한다는 점은 Docker와 리눅스 커널 문서의 설명을 따랐습니다. 윈도우나 맥의 Docker Desktop은 내부에 리눅스 가상 머신을 하나 두고 그 안에서 컨테이너를 돌립니다.',
+  assume: '운영체제의 메모리 약 1GB와 가상 머신의 부팅 시간은 차이의 방향을 보이기 위한 대략적인 예시이며 실제 값은 구성에 따라 크게 다릅니다. 컨테이너 쪽은 Docker Desktop 29.8.1(리눅스 컨테이너, cgroup v2)에서 화면의 Dockerfile과 docker run 명령을 그대로 써서(이미지 이름만 바꿈) eclipse-temurin:21-jre(Temurin 21.0.13.1) 위에 예시로 만든 자바 애플리케이션(1MB 배열 345개를 쥐고 있는 프로그램)을 1개, 3개, 6개 띄워 확인했습니다. 컨테이너마다 docker stats의 메모리 사용량은 367~388MiB(약 385~407MB)였고, 256MB 제한에서는 모두 OOMKilled(종료 코드 137, 로그에 OutOfMemoryError 없음), 512MB와 1GB 제한에서는 모두 정상 실행이었습니다. 모든 컨테이너가 같은 커널(Docker Desktop이 띄운 리눅스 VM의 커널 6.18.33.2-microsoft-standard-WSL2)을 보았고, 안에서 본 자기 PID는 1, 보이는 프로세스는 자기 하나였고, docker run부터 준비까지 1~2초 걸렸습니다(이 PC에서 본 값). 컨테이너마다 새로 쓴 층은 수십 kB이고 이미지(358MB)는 함께 씁니다. 요약의 -Xmx를 뺀 경우(최대 힙 256MB 제한에서 121MB, 512MB에서 123MB, 1GB에서 247MB, 모두 OutOfMemoryError로 종료)와 --memory-swap을 뺀 경우(256MB 제한에서 스왑을 쓰며 계속 실행)도 실제로 띄워 본 결과입니다. Dockerfile은 줄 맨 앞의 #만 주석으로 보므로, 명령 뒤에 붙인 # 글은 오류가 됩니다(FROM 줄에 붙였더니 빌드가 실패했습니다). 가상 머신 쪽은 실행하지 않았습니다. 이 PC의 Docker Desktop VM에는 /dev/kvm이 없어 그 안에서 가상 머신을 띄울 수 없고, 윈도우의 하이퍼바이저를 따로 켜는 것은 시스템 설정을 바꾸는 일이라 하지 않았습니다. 가상 머신이 인스턴스마다 게스트 운영체제를 부팅한다는 설명과, 컨테이너가 네임스페이스와 cgroups로 격리된다는 설명은 Docker와 리눅스 커널 문서를 따랐습니다. 윈도우나 맥의 Docker Desktop은 내부에 리눅스 가상 머신을 하나 두고 그 안에서 컨테이너를 돌립니다.',
 });

@@ -1,1 +1,1 @@
-Lab.verify({ deploy: ['doc', 'The official Kubernetes and Spring Boot documentation'] });
+Lab.verify({ deploy: ['run', 'nginx 1.27.5 and 4 to 8 Spring Boot 4.1.1 servers were started with Docker, and the sixteen combinations were actually deployed and compared (service interruption, most servers running, share exposed to the bug, rollback, requests in progress cut off); the Deployment strategy and the order of blue-green and canary were carried out in the same order by a script instead of Kubernetes'] });
