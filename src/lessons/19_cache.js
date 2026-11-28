@@ -23,7 +23,7 @@ Lab.register({
     { t: 'entryTtl을 적지 않으면', q: 'entryTtl을 적지 않아 값이 만료되지 않게 두고 5초에 DB의 가격을 바꾸면', d: 'DB 조회는 처음 캐시를 채울 때뿐이지만, 바뀐 뒤의 요청은 모두 옛 가격을 받습니다.', v: { impl: 'plain', ttl: 'inf', rps: 5, dbt: '1', chg: true } },
     { t: '속에서는 이렇게 동작한다', q: '@Cacheable 없이 RedisTemplate으로 같은 일(Cache-Aside)을 직접 짜고 초당 20건, DB 2초로 돌리면', d: '@Cacheable이 프록시에서 하던 일을 메서드 본문에 직접 씁니다. 결과는 @Cacheable과 같고, 몰림도 똑같이 생깁니다.', v: { impl: 'aside', ttl: '10', rps: 20, dbt: '2', chg: false } },
   ],
-  // 화면의 코드는 verify/spring/cmp_cache.js가 스프링 데이터 Redis의 공식 시그니처를 옮긴 대역(verify/spring/cache_stubs)과 함께 javac로 컴파일해 본다.
+  // 화면의 코드는 verify/spring/cache_run.js가 package와 import 머리글만 붙여 스프링 데이터 Redis와 함께 컴파일하고, 실제 Redis와 MySQL로 실행한다.
   code: function (c) {
     var impl = c.impl, none = impl === 'none', aside = impl === 'aside', sync = impl === 'sync' || impl === 'lockw', lockw = impl === 'lockw', inf = c.ttl === 'inf', o = [];
     o.push('// import 줄은 생략했다.');
@@ -62,7 +62,7 @@ Lab.register({
     return o.join('\n');
   },
   label: function (c) { return { plain: '@Cacheable', sync: 'sync = true · 기본 writer', lockw: 'sync = true · 잠그는 writer', none: '캐시 없음', aside: 'RedisTemplate 직접' }[c.impl] + (c.impl === 'none' ? '' : ' · ' + (c.ttl === 'inf' ? '만료 없음' : 'TTL ' + c.ttl + '초')) + ' · 초당 ' + c.rps + '건 · DB ' + c.dbt + '초' + (c.chg ? ' · 5초에 원본 변경' : ''); },
-  columns: ['요청', '캐시 적중률', 'DB 조회', '동시에 몰린 DB 조회', '옛 값을 받은 요청', '평균 응답 시간'],
+  columns: ['요청', '캐시 적중률', 'DB 조회', '동시에 몰린 DB 조회', '옛 값을 받은 요청', '다른 요청의 조회를 기다린 요청'],
   simulate: function (c) {
     var impl = c.impl, none = impl === 'none', inf = c.ttl === 'inf', ttl = none ? 0 : inf ? Infinity : +c.ttl, dbt = +c.dbt, lock = impl === 'lockw', chg = !!c.chg, CHG = 5;
     var DUR = 30, fmt = Lab.fmt, reqs = [], ev = [], sets = [], expireAt = -1, has = false, cacheVer = '', loadDone = -1, loadVer = '', grp = null, queries = [], chgDone = false;
@@ -97,7 +97,7 @@ Lab.register({
     var hits = reqs.filter(function (r) { return r.kind === 'hit'; }).length, dbq = queries.length, waits = reqs.filter(function (r) { return r.kind === 'wait'; }).length;
     var stale = reqs.filter(function (r) { return chg && r.t >= CHG - 1e-9 && r.ver === 'old'; }), lastStale = stale.length ? stale[stale.length - 1].t : -1;
     var peak = 0; queries.forEach(function (q) { var n = queries.filter(function (x) { return x[0] <= q[0] + 1e-9 && x[1] > q[0] + 1e-9; }).length; if (n > peak) peak = n; });
-    var avg = reqs.reduce(function (a, r) { return a + (r.done - r.t); }, 0) / reqs.length, rate = Math.round(hits / reqs.length * 100);
+    var rate = Math.round(hits / reqs.length * 100);
     if (none) ev.push({ t: 0, s: '0.0초: 캐시가 없습니다. 모든 요청이 getProduct 본문을 실행해 DB를 조회합니다.' });
     ev.sort(function (a, b) { return a.t - b.t; });
     var sum = [];
@@ -109,7 +109,7 @@ Lab.register({
     if (!none && !inf) sum.push('entryTtl이 길수록 DB 조회는 줄지만, 원본이 바뀌어도 최대 TTL만큼 옛 값을 돌려줍니다. 얼마나 오래된 값까지 허용할 수 있는지가 TTL을 정하는 기준입니다.');
     if (!none && inf) sum.push('entryTtl을 적지 않으면 RedisCacheConfiguration.defaultCacheConfig()의 기본값대로 값이 만료되지 않습니다. DB 조회는 처음 캐시를 채울 때뿐이지만, 원본이 바뀌어도 캐시의 값을 지우기 전까지(@CacheEvict 등) 옛 값을 계속 돌려줍니다.');
     if (chg && !none) sum.push(stale.length ? fmt(CHG) + '초에 DB가 바뀐 뒤 요청 ' + stale.length + '건이 옛 가격을 받았습니다(마지막은 ' + fmt(lastStale) + '초에 들어온 요청). 값을 바꾸는 메서드에 @CacheEvict를 적어 캐시의 값을 함께 지우면 이 시간이 없어집니다.' : fmt(CHG) + '초에 DB가 바뀐 뒤 옛 가격을 받은 요청은 없었습니다.');
-    return { total: DUR, events: ev, summary: sum, reqs: reqs, queries: queries, sets: null, ttl: ttl, row: [reqs.length + '건', rate + '%', dbq + '번', peak + '건', chg ? stale.length + '건' : '원본을 바꾸지 않음', (Math.round(avg * 100) / 100) + '초'] };
+    return { total: DUR, events: ev, summary: sum, reqs: reqs, queries: queries, sets: null, ttl: ttl, row: [reqs.length + '건', rate + '%', dbq + '번', peak + '건', chg ? stale.length + '건' : '원본을 바꾸지 않음', waits + '건'] };
   },
   render: function (v, sim, t, H) {
     var c = sim.c, done = sim.reqs.filter(function (r) { return r.t <= t + 1e-9; }), hits = done.filter(function (r) { return r.kind === 'hit'; }).length, dbq = sim.queries.filter(function (q) { return q[0] <= t + 1e-9; }).length;
@@ -131,5 +131,5 @@ Lab.register({
     P.box('rate', 16, 270, 648, 34, { cls: 'plain', title: '캐시 적중률', right: (done.length ? Math.round(hits / done.length * 100) + '% (' + hits + ' / ' + done.length + ')' : '-') + (c.chg ? ' · 옛 값을 받은 요청 ' + stale + '건' : '') });
     P.note('요청을 받은 애플리케이션은 Redis 캐시를 먼저 보고, 값이 있으면 거기서 끝납니다(초록 화살표). 캐시에 없을 때만 애플리케이션이 메서드 본문을 실행해 DB를 조회하는 화살표가 생깁니다. 아래 줄에서 초록은 DB 조회가 없던 초, 빨강은 조회가 여러 건 몰린 초입니다.');
   },
-  assume: '한 개의 키(인기 상품 하나)만 다루고, 요청은 일정한 간격으로 들어온다고 가정했습니다. 캐시 응답 시간은 0.01초로 두었습니다. 잠그는 writer에서 기다리는 요청은 조회가 끝나는 순간 값을 받는다고 단순화했습니다(실제로는 잠금 키가 사라졌는지 기본 50밀리초마다 다시 확인합니다). 캐시가 가득 차서 키를 밀어내는 제거(eviction) 정책은 다루지 않습니다. 실제로 실행해 확인한 것은 스프링(spring-context 7.0.9) 쪽입니다. 빈 캐시에 스레드 20개가 같은 키로 동시에 부르면 @Cacheable은 본문을 20번, sync = true와 ConcurrentMapCacheManager는 1번 실행했고, sync = true여도 get(key, valueLoader)를 잠그지 않는 캐시 구현에서는 20번 실행했습니다(verify/spring/cache_probe.out.txt). Redis 서버와 spring-data-redis는 실행하지 않았습니다. entryTtl, 그 기본값이 만료 없음인 것, lockingRedisCacheWriter의 잠금 키와 잠금 범위(캐시 전체), Spring Data Redis 3.4부터 기본 writer가 잠그지 않는 것은 공식 문서와 소스(RedisCache, DefaultRedisCacheWriter)와 대조했습니다. 시간과 횟수는 동작 방식을 보이기 위한 모형이며 실제 Redis를 측정한 값이 아닙니다.',
+  assume: '한 개의 키(인기 상품 하나)만 다루고, 요청은 일정한 간격으로 들어온다고 가정했습니다. 캐시가 가득 차서 키를 밀어내는 제거(eviction) 정책은 다루지 않습니다. 화면의 코드(CacheConfig, ProductService)를 그대로 컴파일해 스프링 부트 4.1.1, 스프링 데이터 Redis 4.1.1(Lettuce 7.5.2), Redis 8.10.2, MySQL 8.4.11로 조합마다 30초씩 실제로 실행했고, 요청 하나하나가 캐시에서 받았는지, 본문을 실행해 DB를 조회했는지, 다른 요청의 조회를 기다렸는지와 받은 가격이 모형과 같았습니다(verify/spring/cache_run_probe.out.txt). 초당 요청 수는 1건, 5건, 20건만 실행했습니다. 화면에서 선언을 생략한 Product, ProductRepository, RedisTemplate 빈은 실행하려고 따로 만들었고, DB 조회 시간은 MySQL의 SLEEP으로 만들었습니다. 이때 조회가 화면의 값보다 25밀리초 일찍 끝나게 했습니다(1초라면 0.975초). 조회가 정확히 1초 걸리면 저장이 끝나는 순간과 다음 요청이 들어오는 순간이 겹쳐 순서가 실행마다 달라지기 때문이며, 모형은 그 순간에 저장이 먼저 끝난 것으로 계산합니다. 같은 까닭으로 가격을 바꾸는 UPDATE는 5초보다 15밀리초 먼저 보냈습니다. 검증 환경이 다른 작업으로 바빠 요청이나 저장이 늦어져 그 순서가 바뀐 실행은 버리고 그 조합만 다시 실행했습니다(234개 가운데 16개). 잠그는 writer에서는 기다리는 요청마다 Redis에 잠금 키 product~lock이 있는 것을 보았고, 기다리던 요청은 조회한 요청이 돌아온 뒤 44밀리초 안에 값을 받았습니다(잠금 키가 사라졌는지 기본 50밀리초마다 다시 확인합니다). 잠금이 걸린 동안에는 값이 캐시에 있는 다른 상품을 찾는 호출도 조회가 끝날 때까지 기다렸습니다. entryTtl을 적지 않은 구성에서 키에 남은 수명은 -1(만료 없음)이었습니다. 빈 캐시에 스레드 20개가 같은 키로 동시에 부르면 @Cacheable은 본문을 20번, sync = true와 ConcurrentMapCacheManager는 1번 실행했고, sync = true여도 get(key, valueLoader)를 잠그지 않는 캐시 구현에서는 20번 실행했습니다(spring-context 7.0.9, verify/spring/cache_probe.out.txt). Spring Data Redis 3.4부터 기본 writer가 잠그지 않게 되었다는 것은 공식 문서를 따랐고, 실행한 버전은 4.1.1입니다.',
 });

@@ -1,1 +1,1 @@
-Lab.verify({ realtime: ['doc', 'Checked against the HTML standard, the WebSocket standard (RFC 6455), and the Spring documentation'] });
+Lab.verify({ realtime: ['run', 'The server and browser code on the screen was run on Spring Boot 4.1.1 (DeferredResult, SseEmitter, TextWebSocketHandler) and Chrome 158, and the request counts, empty responses, order of notification arrival, and open channels were compared for all 72 combinations. Proxies and multi-server setups follow the standards and documentation'] });

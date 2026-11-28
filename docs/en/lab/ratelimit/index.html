@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=2285486df0">
+<link rel="stylesheet" href="../../app.css?v=1e91a3a36c">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — If the number of requests is not limited, when requests beyond the processing capacity pile up, threads and DB connections run out, and all requests become slow or fail together. Rate limiting counts requests at the entrance and returns those over the limit with 429 before work starts, so that the requests that were accepted are still processed properly.</p>
 <p><b>Where it's used today</b> — It is used on public APIs to set the number of calls per minute for each API key or user, and in places where repeated attempts must be blocked, such as login or sending verification text messages. When there are several servers, the counts each one has taken do not add up, so counting is done together in a shared store such as Redis or in an API gateway (Spring Cloud Gateway's RequestRateLimiter filter provides a token bucket implementation that counts with Redis).</p>
 <p>When requests arrive all at once, the server rejects some of them to protect itself (429 Too Many Requests). Even the same limit of &quot;5 requests per second&quot; lets different requests through, depending on how you count.</p>
-<p>Conceptual model · A model built to the widely used definitions of the algorithms</p>
+<p>Partly checked against real execution · The code on the screen was run on Redis 8.10.2, Jedis 8.1.0, and Bucket4j 8.23.0 and the nine combinations were compared. The result table matched in all ten runs on the real clock, and every single request matched for eight combinations (the sliding window with even requests, which falls exactly on a 1-second boundary, can differ from run to run; with the screen times given to the clock, all nine matched)</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Rate limiting</dt>
@@ -85,7 +85,7 @@ long count = redis.incr(key);            // add 1 to the request count of this s
 if (count == 1) redis.expire(key, 1);    // disappears after 1 second
 if (count &gt; 5) return tooManyRequests(); // 429</pre>
 <h2>Assumptions of this model</h2>
-<p>The limit is fixed at 5 requests per second. The behavior of the three algorithms follows widely used definitions. The sliding window is implemented by recording the time of every request (a sliding window log), and the token bucket assumes that tokens are refilled continuously as time passes. A real service counts separately for each user, IP address, or API key. Java and Spring provide no API of their own for the fixed window and the sliding window, so the code shows them written by hand with Redis commands. The redis in the code is a Jedis client object, and its method names and arguments were only checked against the Jedis documentation, not run against a Redis server.</p>
+<p>The limit is fixed at 5 requests per second. The sliding window records the time of every request that passed (a sliding window log), and the token bucket is refilled as time passes, the way refillGreedy of Bucket4j does it. A real service counts separately for each user, IP address, or API key. Java and Spring provide no API of their own for the fixed window and the sliding window, so the code shows them written by hand with Redis commands. The code on the screen was put into method bodies as it is and the nine combinations were run on Redis 8.10.2, Jedis 8.1.0, and Bucket4j 8.23.0 (verify/spring/ratelimit_probe.out.txt; the Java program ran in a container on the same Docker network as Redis). When the code on the screen was run as it is (now is System.currentTimeMillis(), and Bucket4j uses its default clock) ten times, sending the requests at the times on the screen, the result table matched the screen in all ten runs for all nine combinations, and whether each request passed or was rejected also matched in all ten runs for eight combinations. Only in the combination of the sliding window with requests arriving evenly, 4 to 6 requests were passed or rejected the other way round from the screen in four of the ten runs (the number that passed was the same, 15). This combination has moments when two requests are exactly 1 second apart (such as 0 seconds and 1 second), so if the request 1 second earlier was handled 1 to 2 milliseconds late, its record has not been deleted yet. The screen calculates as if each request is handled exactly at its time. So the code was also run with the request times on the screen given to the now in the code and to the clock of Bucket4j (one line, withCustomTimePrecision, was added to Bucket4j to replace its clock), and then, for all nine combinations, whether each request passed and the counter value, the number of records, and the number of tokens (the integer part) matched the screen. When the 12 requests that arrive at one moment were handled at the same time by 12 threads, each with its own connection, the number that passed was the same. With code that sends the sliding window as three separate commands instead of one Lua script, handling 12 simultaneous requests starting from no records was repeated 20 times, and more than the limit of 5 passed in 13 of the 20 runs (11 at most). No HTTP server was started and the code on the screen was called directly, so the part that really sends a 429 response was not run (tooManyRequests is an example method).</p>
 <p>Previous lab: <a href="../../lab/infoleak/">Information leakage</a> · Next lab: <a href="../../lab/supplychain/">Dependencies and the supply chain</a></p>
   </div>
 
@@ -178,6 +178,6 @@ if (count &gt; 5) return tooManyRequests(); // 429</pre>
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=2285486df0"></script>
+<script src="../../app.js?v=1e91a3a36c"></script>
 </body>
 </html>

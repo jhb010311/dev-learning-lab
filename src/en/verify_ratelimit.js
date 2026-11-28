@@ -1,1 +1,1 @@
-Lab.verify({ ratelimit: ['model', 'A model built to the widely used definitions of the algorithms'] });
+Lab.verify({ ratelimit: ['part', 'The code on the screen was run on Redis 8.10.2, Jedis 8.1.0, and Bucket4j 8.23.0 and the nine combinations were compared. The result table matched in all ten runs on the real clock, and every single request matched for eight combinations (the sliding window with even requests, which falls exactly on a 1-second boundary, can differ from run to run; with the screen times given to the clock, all nine matched)'] });

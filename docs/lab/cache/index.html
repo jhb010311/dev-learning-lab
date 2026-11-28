@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=4d84950c67">
+<link rel="stylesheet" href="../../app.css?v=4258759867">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 같은 상품 정보를 볼 때마다 DB에서 다시 읽으면 결과가 매번 같은데도 DB가 같은 일을 되풀이하고, 요청이 늘면 DB가 먼저 버티지 못한다. 캐시는 한 번 읽은 결과를 메모리 저장소에 잠시 남겨 두고 다음 요청부터 거기서 돌려주게 해서, DB까지 가는 요청을 줄인다. 다만 값을 영원히 두면 원본이 바뀐 것을 모르게 되므로 값을 얼마 뒤에 버릴지(TTL)를 정하게 되었고, 그 TTL이 끝나는 순간 요청이 한꺼번에 DB로 몰리는 문제가 따라 생겼다.</p>
 <p><b>지금 어디에 쓰나</b> — 상품 상세, 인기 게시글 목록, 공통 코드처럼 자주 읽고 가끔 바뀌는 데이터에 쓴다. 스프링에서는 조회 메서드에 @Cacheable을 적고, 여러 서버가 같은 캐시를 봐야 하면 저장소로 Redis를 붙여 RedisCacheManager의 entryTtl로 TTL을 정한다. 요청이 몰리는 키에는 @Cacheable(sync = true)와 잠그는 RedisCacheWriter로 한 요청만 DB를 조회하게 한다. 결제 직전의 재고나 잔액처럼 늘 최신이어야 하는 값은 캐시를 거치지 않고 DB에서 읽는다.</p>
 <p>인기 상품 하나를 30초 동안 계속 조회합니다. 조회 메서드 getProduct에는 스프링의 @Cacheable을 적었고, 캐시 저장소는 Redis입니다(스프링 데이터 Redis가 주는 RedisCacheManager). @Cacheable은 캐시를 먼저 보고, 값이 없을 때만 메서드 본문(DB 조회)을 실행해 결과를 캐시에 저장합니다. 저장한 값은 RedisCacheConfiguration의 entryTtl로 정한 시간(TTL)이 지나면 Redis에서 사라집니다. 이 실습은 그 뒤에 생기는 운영 문제를 봅니다. TTL이 끝나는 순간 요청이 DB로 몰리는 일(캐시 스탬피드)과, 원본이 바뀌어도 TTL 동안 옛 값을 주는 일입니다.</p>
-<p>일부만 실행으로 확인 · @Cacheable과 sync = true의 동작(스레드 20개 동시 호출 때 본문 실행 횟수, unless와 함께 쓸 때의 예외)은 스프링 7.0.9에서 실행해 확인. Redis 쪽(entryTtl, 잠그는 writer, 3.4부터 기본 writer가 잠그지 않음)은 공식 문서·소스와 대조했고 시간과 횟수는 모형</p>
+<p>실행으로 대조 · 화면의 코드를 스프링 부트 4.1.1·스프링 데이터 Redis 4.1.1·Redis 8.10.2·MySQL 8.4.11로 30초씩 실행해 270가지 조합(초당 요청 1·5·20건)의 요청 하나하나와 결과 표를 대조. sync = true의 본문 실행 횟수와 unless 예외는 스프링 7.0.9에서 실행해 확인</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>TTL(Time To Live)</dt>
@@ -138,7 +138,7 @@ class ProductService {
     }
 }</pre>
 <h2>이 모형의 전제</h2>
-<p>한 개의 키(인기 상품 하나)만 다루고, 요청은 일정한 간격으로 들어온다고 가정했습니다. 캐시 응답 시간은 0.01초로 두었습니다. 잠그는 writer에서 기다리는 요청은 조회가 끝나는 순간 값을 받는다고 단순화했습니다(실제로는 잠금 키가 사라졌는지 기본 50밀리초마다 다시 확인합니다). 캐시가 가득 차서 키를 밀어내는 제거(eviction) 정책은 다루지 않습니다. 실제로 실행해 확인한 것은 스프링(spring-context 7.0.9) 쪽입니다. 빈 캐시에 스레드 20개가 같은 키로 동시에 부르면 @Cacheable은 본문을 20번, sync = true와 ConcurrentMapCacheManager는 1번 실행했고, sync = true여도 get(key, valueLoader)를 잠그지 않는 캐시 구현에서는 20번 실행했습니다(verify/spring/cache_probe.out.txt). Redis 서버와 spring-data-redis는 실행하지 않았습니다. entryTtl, 그 기본값이 만료 없음인 것, lockingRedisCacheWriter의 잠금 키와 잠금 범위(캐시 전체), Spring Data Redis 3.4부터 기본 writer가 잠그지 않는 것은 공식 문서와 소스(RedisCache, DefaultRedisCacheWriter)와 대조했습니다. 시간과 횟수는 동작 방식을 보이기 위한 모형이며 실제 Redis를 측정한 값이 아닙니다.</p>
+<p>한 개의 키(인기 상품 하나)만 다루고, 요청은 일정한 간격으로 들어온다고 가정했습니다. 캐시가 가득 차서 키를 밀어내는 제거(eviction) 정책은 다루지 않습니다. 화면의 코드(CacheConfig, ProductService)를 그대로 컴파일해 스프링 부트 4.1.1, 스프링 데이터 Redis 4.1.1(Lettuce 7.5.2), Redis 8.10.2, MySQL 8.4.11로 조합마다 30초씩 실제로 실행했고, 요청 하나하나가 캐시에서 받았는지, 본문을 실행해 DB를 조회했는지, 다른 요청의 조회를 기다렸는지와 받은 가격이 모형과 같았습니다(verify/spring/cache_run_probe.out.txt). 초당 요청 수는 1건, 5건, 20건만 실행했습니다. 화면에서 선언을 생략한 Product, ProductRepository, RedisTemplate 빈은 실행하려고 따로 만들었고, DB 조회 시간은 MySQL의 SLEEP으로 만들었습니다. 이때 조회가 화면의 값보다 25밀리초 일찍 끝나게 했습니다(1초라면 0.975초). 조회가 정확히 1초 걸리면 저장이 끝나는 순간과 다음 요청이 들어오는 순간이 겹쳐 순서가 실행마다 달라지기 때문이며, 모형은 그 순간에 저장이 먼저 끝난 것으로 계산합니다. 같은 까닭으로 가격을 바꾸는 UPDATE는 5초보다 15밀리초 먼저 보냈습니다. 검증 환경이 다른 작업으로 바빠 요청이나 저장이 늦어져 그 순서가 바뀐 실행은 버리고 그 조합만 다시 실행했습니다(234개 가운데 16개). 잠그는 writer에서는 기다리는 요청마다 Redis에 잠금 키 product~lock이 있는 것을 보았고, 기다리던 요청은 조회한 요청이 돌아온 뒤 44밀리초 안에 값을 받았습니다(잠금 키가 사라졌는지 기본 50밀리초마다 다시 확인합니다). 잠금이 걸린 동안에는 값이 캐시에 있는 다른 상품을 찾는 호출도 조회가 끝날 때까지 기다렸습니다. entryTtl을 적지 않은 구성에서 키에 남은 수명은 -1(만료 없음)이었습니다. 빈 캐시에 스레드 20개가 같은 키로 동시에 부르면 @Cacheable은 본문을 20번, sync = true와 ConcurrentMapCacheManager는 1번 실행했고, sync = true여도 get(key, valueLoader)를 잠그지 않는 캐시 구현에서는 20번 실행했습니다(spring-context 7.0.9, verify/spring/cache_probe.out.txt). Spring Data Redis 3.4부터 기본 writer가 잠그지 않게 되었다는 것은 공식 문서를 따랐고, 실행한 버전은 4.1.1입니다.</p>
 <p>앞 실습: <a href="../../lab/scale/">로드밸런서와 스케일 아웃</a> · 다음 실습: <a href="../../lab/redis/">Redis의 한 줄 처리</a></p>
   </div>
 
@@ -231,6 +231,6 @@ class ProductService {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=4d84950c67"></script>
+<script src="../../app.js?v=4258759867"></script>
 </body>
 </html>

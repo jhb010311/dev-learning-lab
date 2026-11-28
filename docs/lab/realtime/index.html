@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=4d84950c67">
+<link rel="stylesheet" href="../../app.css?v=4258759867">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 새 소식을 바로 보여 주려고 브라우저가 몇 초마다 묻게 하면, 대부분의 요청이 빈손으로 끝나 서버 부하만 늘고 그래도 간격만큼 알림이 늦는다. SSE와 WebSocket은 연결 하나를 열어 둔 채 서버가 소식이 생기는 순간 보내게 해서, 묻지 않아도 바로 도착하게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — 알림 배지, 배송 상태, 긴 작업의 진행률, 시세처럼 서버가 보내기만 하면 되는 곳에는 SSE를, 채팅, 공동 편집, 온라인 게임처럼 양쪽이 자주 주고받는 곳에는 WebSocket을 쓴다. 스프링에서는 SseEmitter와 WebSocketHandler로 만든다. 몇 분에 한 번 바뀌는 정보라면 단순한 폴링으로 충분하다.</p>
 <p>HTTP는 클라이언트가 물어야 서버가 답하는 구조라서, 서버에 새 알림이 생겨도 먼저 말을 걸 수 없습니다. 주기적으로 물어보거나(폴링), 대답을 미뤄 두거나(롱 폴링), 연결을 열어 두고 흘려보내거나(SSE), 아예 양방향 통로로 바꾸는(WebSocket) 방법이 있습니다.</p>
-<p>문서·표준 대조 · HTML 표준, WebSocket 표준(RFC 6455), 스프링 문서</p>
+<p>실행으로 대조 · 스프링 부트 4.1.1(DeferredResult·SseEmitter·TextWebSocketHandler)과 Chrome 158로 화면의 서버·브라우저 코드를 실행해 72가지 조합의 요청 수·빈 응답·알림 도착 차례·열린 통로를 대조. 프록시와 여러 서버 구성은 표준·문서</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>SSE(Server-Sent Events)와 폴링</dt>
@@ -73,13 +73,13 @@
 <li>폴링은 구현이 가장 단순합니다. 하지만 간격이 길면 알림이 늦고, 짧으면 소득 없는 요청이 서버에 쌓입니다. 사용자가 많으면 그 요청만으로 부하가 됩니다.</li>
 </ul>
 <h2>코드</h2>
-<pre>// 브라우저
+<pre>// 브라우저 (lastId와 show는 예시로 만든 변수와 함수이고 선언은 생략)
 setInterval(async () =&gt; {
     const res = await fetch(&quot;/notifications?after=&quot; + lastId);
     show(await res.json());              // 없으면 빈 배열
 }, 5000);</pre>
 <h2>이 모형의 전제</h2>
-<p>30초 구간에 알림이 고르게 생긴다고 가정했습니다. 전달 지연에서 네트워크 왕복 시간은 무시했습니다. 클라이언트가 보내는 메시지는 30초에 10건으로 고정했습니다. 롱 폴링의 제한 시간은 30초로 두었습니다. 네 방식의 동작은 HTML 표준(EventSource), WebSocket 표준(RFC 6455), 스프링 문서의 설명을 따랐습니다.</p>
+<p>30초 구간에 알림이 고르게 생긴다고 가정했습니다. 클라이언트가 보내는 메시지는 30초에 10건으로 고정했습니다(0초에 1건, 그 뒤 3초마다 1건). 롱 폴링의 제한 시간은 30초로 두었습니다. 화면의 서버 코드(waitForNew, stream, ChatHandler)를 그대로 컴파일해 스프링 부트 4.1.1(내장 톰캣 11.0.24, 스프링 웹소켓 7.0.9)로 띄우고, 화면의 브라우저 코드를 이 컴퓨터의 Chrome 158(창 없이 실행)에서 그대로 실행해, 서로 다른 36가지 실행으로 72가지 조합을 모두 대조했습니다(verify/spring/realtime_probe.out.txt). 브라우저가 보낸 HTTP 요청 수(개발자 도구의 기록)와 서버가 받은 요청 수, 빈 응답의 수, 폴링 요청마다 받은 알림의 수, 30초가 지난 순간에 열려 있던 통로가 모두 화면과 같았습니다. 바꾼 것은 WebSocket 주소 하나입니다(wss://shop.example/chat 대신 이 서버의 ws:// 주소). 롱 폴링은 화면에 브라우저 코드가 없어 &quot;응답을 받으면 곧바로 다시 요청한다&quot;는 반복문을 넣었고, 폴링의 서버 쪽, POST /messages, 예시로 만든 waiters, emitters, broadcast, show는 실행하려고 따로 만들었습니다. 화면의 평균 전달 지연은 알림이 생긴 시각과 그 알림을 받은 요청의 시각으로 계산한 값입니다. 실제로 잰 값은 폴링에서 그보다 6~22ms 길었고, 롱 폴링, SSE, WebSocket에서는 알림마다 0~5ms였습니다(같은 컴퓨터 안이라 네트워크 왕복은 거의 없습니다). 폴링에서도 브라우저는 요청마다 TCP 연결을 새로 맺지 않고 하나를 계속 다시 썼습니다(HTTP keep-alive). 그래서 마지막 열은 연결의 수가 아니라 서버가 먼저 보낼 수 있는 통로를 적었습니다. 덧붙여 확인한 것: 서버가 SSE 응답을 끝내자 브라우저는 3초 뒤 스스로 다시 연결했고, 서버가 WebSocket을 닫았을 때는 7초 동안 다시 연결하지 않았습니다. 롱 폴링의 요청은 보낸 지 30초가 되자 빈 배열을 받았습니다. new WebSocket 바로 다음 줄에서 send를 부르면 연결이 아직 열리지 않아 InvalidStateError가 납니다(그래서 화면의 코드는 onopen에서 보냅니다). 프록시, 로드밸런서와의 궁합과 서버가 여러 대일 때 Redis의 발행·구독을 두는 일은 실행하지 않았고, HTML 표준(EventSource), WebSocket 표준(RFC 6455), 스프링 문서를 따랐습니다.</p>
 <p>앞 실습: <a href="../../lab/cors/">CORS</a> · 다음 실습: <a href="../../lab/tls/">TLS 핸드셰이크</a></p>
   </div>
 
@@ -172,6 +172,6 @@ setInterval(async () =&gt; {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=4d84950c67"></script>
+<script src="../../app.js?v=4258759867"></script>
 </body>
 </html>

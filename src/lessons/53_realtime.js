@@ -20,15 +20,16 @@ Lab.register({
     { t: 'SSE인데 클라이언트도 자주 보내면', q: '방식은 SSE인데 알림이 12건이고 클라이언트도 서버로 자주 보내면', d: '보내는 쪽은 매번 별도의 HTTP 요청이 됩니다.', v: { how: 'sse', iv: '5', n: '12', up: true } },
   ],
   code: function (c) {
-    if (c.how === 'poll') return '// 브라우저\nsetInterval(async () => {\n    const res = await fetch("/notifications?after=" + lastId);\n    show(await res.json());              // 없으면 빈 배열\n}, ' + (+c.iv * 1000) + ');';
-    if (c.how === 'long') return '// 서버: 새 알림이 생길 때까지 응답을 미룬다 (최대 30초)\n// 컨트롤러 클래스의 메서드만 보임 (클래스 선언, 필드 선언, import는 생략)\n@GetMapping("/notifications")\nDeferredResult<List<Notification>> waitForNew(@RequestParam long after) {\n    var result = new DeferredResult<List<Notification>>(30_000L, List.of());\n    waiters.add(after, result);          // 알림이 생기면 result.setResult(...)\n    return result;\n}\n// 브라우저: 응답을 받으면 곧바로 다시 요청한다';
-    if (c.how === 'sse') return '// 서버: 컨트롤러 클래스의 메서드만 보임 (클래스 선언, 필드 선언, import는 생략)\n@GetMapping(value = "/notifications/stream", produces = TEXT_EVENT_STREAM_VALUE)\nSseEmitter stream() {\n    SseEmitter emitter = new SseEmitter(0L);\n    emitters.add(emitter);               // 알림이 생기면 emitter.send(...)\n    return emitter;\n}\n\n// 브라우저\nconst es = new EventSource("/notifications/stream");\nes.onmessage = e => show(JSON.parse(e.data));   // 끊기면 자동으로 다시 연결';
-    return '// 서버 (import는 생략. broadcast는 예시로 만든 메서드이고 그 선언도 생략)\n@Component\nclass ChatHandler extends TextWebSocketHandler {\n    protected void handleTextMessage(WebSocketSession s, TextMessage m) {\n        broadcast(m);                    // 받은 메시지를 다른 사람들에게 전달\n    }\n}\n\n// 브라우저\nconst ws = new WebSocket("wss://shop.example/chat");\nws.onmessage = e => show(e.data);\nws.send("안녕하세요");                    // 같은 연결로 보내기도 한다';
+    var up = c.up ? '\n\n// 브라우저가 서버로 보낼 때: 그때마다 별도의 HTTP 요청 (서버의 POST /messages 처리 코드는 생략)\nfetch("/messages", { method: "POST", body: "안녕하세요" });' : '';
+    if (c.how === 'poll') return '// 브라우저 (lastId와 show는 예시로 만든 변수와 함수이고 선언은 생략)\nsetInterval(async () => {\n    const res = await fetch("/notifications?after=" + lastId);\n    show(await res.json());              // 없으면 빈 배열\n}, ' + (+c.iv * 1000) + ');' + up;
+    if (c.how === 'long') return '// 서버: 새 알림이 생길 때까지 응답을 미룬다 (최대 30초)\n// 컨트롤러 클래스의 메서드만 보임 (클래스 선언, 필드 선언, import는 생략. waiters는 예시로 만든 객체)\n@GetMapping("/notifications")\nDeferredResult<List<Notification>> waitForNew(@RequestParam long after) {\n    var result = new DeferredResult<List<Notification>>(30_000L, List.of());\n    waiters.add(after, result);          // 알림이 생기면 result.setResult(...)\n    return result;\n}\n// 브라우저: 응답을 받으면 곧바로 다시 요청한다' + up;
+    if (c.how === 'sse') return '// 서버: 컨트롤러 클래스의 메서드만 보임 (클래스 선언, 필드 선언, import는 생략. emitters는 예시로 만든 객체)\n@GetMapping(value = "/notifications/stream", produces = TEXT_EVENT_STREAM_VALUE)\nSseEmitter stream() {\n    SseEmitter emitter = new SseEmitter(0L);\n    emitters.add(emitter);               // 알림이 생기면 emitter.send(...)\n    return emitter;\n}\n\n// 브라우저 (show는 예시로 만든 함수이고 선언은 생략)\nconst es = new EventSource("/notifications/stream");\nes.onmessage = e => show(JSON.parse(e.data));   // 끊기면 자동으로 다시 연결' + up;
+    return '// 서버 (import는 생략. broadcast는 예시로 만든 메서드이고 그 선언도 생략)\n@Component\nclass ChatHandler extends TextWebSocketHandler {\n    protected void handleTextMessage(WebSocketSession s, TextMessage m) {\n        broadcast(m);                    // 받은 메시지를 연결된 사람 모두에게 전달\n    }\n}\n\n// 브라우저 (show는 예시로 만든 함수이고 선언은 생략)\nconst ws = new WebSocket("wss://shop.example/chat");\nws.onmessage = e => show(e.data);' + (c.up ? '\nws.onopen = () => ws.send("안녕하세요");   // 연결이 열린 뒤에는 같은 연결로 보낸다' : '');
   },
   label: function (c) { return { poll: '폴링 ' + c.iv + '초', long: '롱 폴링', sse: 'SSE', ws: 'WebSocket' }[c.how] + ' · 알림 ' + c.n + '건' + (c.up ? ' · 클라이언트도 전송' : ''); },
-  columns: ['HTTP 요청 수', '빈손으로 끝난 요청', '평균 전달 지연', '열어 둔 연결'],
+  columns: ['HTTP 요청 수', '빈손으로 끝난 요청', '평균 전달 지연', '서버가 먼저 보낼 수 있는 통로'],
   simulate: function (c) {
-    var D = 30, n = +c.n, ev = [], rows = [], sum = [], evT = [], i, reqs = 0, empty = 0, delay = 0, conn = '없음 (요청할 때만)', ups = c.up ? 10 : 0;
+    var D = 30, n = +c.n, ev = [], rows = [], sum = [], evT = [], i, reqs = 0, empty = 0, delay = 0, conn = '없음 (요청할 때만 응답)', ups = c.up ? 10 : 0;
     for (i = 0; i < n; i++) evT.push(Math.round((D / n * (i + 0.37)) * 10) / 10);
     function push(s, k) { ev.push({ s: s, k: k, snap: { rows: rows.slice(), reqs: reqs, empty: empty } }); }
     function row(t, what, res, cls) { rows.push({ cells: [t === '수시로' ? t : t + '초', what, { v: res, cls: cls }] }); }
@@ -42,14 +43,15 @@ Lab.register({
       sum.push('폴링은 구현이 가장 단순합니다. 하지만 간격이 길면 알림이 늦고, 짧으면 소득 없는 요청이 서버에 쌓입니다. 사용자가 많으면 그 요청만으로 부하가 됩니다.');
     }
     if (c.how === 'long') {
-      conn = '응답을 기다리는 요청 1개가 항상 걸려 있음';
+      conn = '응답을 미뤄 둔 요청 1개가 항상 걸려 있음';
       reqs = 1; row('0.0', '요청 (응답 대기)', '서버가 응답을 미룸', 'hot'); push('브라우저가 요청을 보냅니다. 서버는 새 알림이 없으면 응답하지 않고 연결을 붙잡아 둡니다.', '');
       evT.forEach(function (x) { setLast(fmt(x) + '초에 알림 1건으로 응답', 'good'); reqs++; row(fmt(x), '곧바로 다시 요청 (응답 대기)', '서버가 응답을 미룸', 'hot'); push(fmt(x) + '초: 알림이 생기자 서버가 붙잡아 둔 요청에 즉시 응답합니다. 브라우저는 받자마자 다음 알림을 기다리는 요청을 다시 보냅니다.', 'good'); });
       setLast('30초 구간이 끝날 때까지 대기 중', ''); empty = 0; delay = 0.05; push('마지막 요청은 30초 구간이 끝날 때까지 아직 소식을 기다리는 중입니다(제한 시간 30초는 요청을 보낸 때부터 셉니다).', '');
       sum.push('롱 폴링은 알림이 생기는 즉시 전달하면서도 평범한 HTTP 요청만 씁니다. 대신 사용자마다 요청 하나가 서버에 계속 걸려 있고, 알림이 잦으면 매번 요청을 새로 맺어야 합니다.');
     }
+    if (c.up && (c.how === 'poll' || c.how === 'long')) { reqs += ups; row('수시로', '브라우저 → 서버 (POST)', '별도의 HTTP 요청 ' + ups + '번', 'hot'); push('클라이언트가 보내는 메시지 ' + ups + '건은 알림을 받는 요청과 따로, 보낼 때마다 HTTP 요청(POST)을 하나씩 합니다. 그래서 HTTP 요청 수가 ' + ups + '번 늘었습니다.', 'bad'); }
     if (c.how === 'sse' || c.how === 'ws') {
-      reqs = 1; conn = c.how === 'sse' ? '1개 (서버 → 브라우저 방향)' : '1개 (양방향)';
+      reqs = 1; conn = c.how === 'sse' ? '끝나지 않은 응답 1개 (서버 → 브라우저 방향)' : 'WebSocket 연결 1개 (양방향)';
       row('0.0', c.how === 'sse' ? 'GET /notifications/stream' : 'GET /chat (Upgrade: websocket)', c.how === 'sse' ? '200 OK, 응답을 끝내지 않고 열어 둠' : '101 Switching Protocols', 'good');
       push(c.how === 'sse' ? '브라우저가 요청을 한 번 보냅니다. 서버는 응답을 시작하되 끝내지 않고 연결을 열어 둡니다. 형식은 평범한 HTTP 응답이 계속 이어지는 것입니다.' : '브라우저가 HTTP 요청으로 "WebSocket으로 바꾸자"고 제안하고, 서버가 수락합니다. 이 순간부터 이 연결은 HTTP가 아니라 양쪽이 자유롭게 메시지를 보내는 통로가 됩니다.', '');
       evT.forEach(function (x) { row(fmt(x), '서버 → 브라우저', '알림 1건 (같은 연결로)', 'good'); });
@@ -82,5 +84,5 @@ Lab.register({
     P.size(680, end + 64);
     P.note('오른쪽으로 가는 화살표는 브라우저가 보낸 것, 왼쪽으로 오는 화살표는 서버가 보낸 것입니다. 회색 화살표는 새 소식 없이 돌아온 응답입니다. 서버가 먼저 보낼 수 있는 방식일수록 오른쪽으로 가는 화살표가 줄어듭니다.');
   },
-  assume: '30초 구간에 알림이 고르게 생긴다고 가정했습니다. 전달 지연에서 네트워크 왕복 시간은 무시했습니다. 클라이언트가 보내는 메시지는 30초에 10건으로 고정했습니다. 롱 폴링의 제한 시간은 30초로 두었습니다. 네 방식의 동작은 HTML 표준(EventSource), WebSocket 표준(RFC 6455), 스프링 문서의 설명을 따랐습니다.',
+  assume: '30초 구간에 알림이 고르게 생긴다고 가정했습니다. 클라이언트가 보내는 메시지는 30초에 10건으로 고정했습니다(0초에 1건, 그 뒤 3초마다 1건). 롱 폴링의 제한 시간은 30초로 두었습니다. 화면의 서버 코드(waitForNew, stream, ChatHandler)를 그대로 컴파일해 스프링 부트 4.1.1(내장 톰캣 11.0.24, 스프링 웹소켓 7.0.9)로 띄우고, 화면의 브라우저 코드를 이 컴퓨터의 Chrome 158(창 없이 실행)에서 그대로 실행해, 서로 다른 36가지 실행으로 72가지 조합을 모두 대조했습니다(verify/spring/realtime_probe.out.txt). 브라우저가 보낸 HTTP 요청 수(개발자 도구의 기록)와 서버가 받은 요청 수, 빈 응답의 수, 폴링 요청마다 받은 알림의 수, 30초가 지난 순간에 열려 있던 통로가 모두 화면과 같았습니다. 바꾼 것은 WebSocket 주소 하나입니다(wss://shop.example/chat 대신 이 서버의 ws:// 주소). 롱 폴링은 화면에 브라우저 코드가 없어 "응답을 받으면 곧바로 다시 요청한다"는 반복문을 넣었고, 폴링의 서버 쪽, POST /messages, 예시로 만든 waiters, emitters, broadcast, show는 실행하려고 따로 만들었습니다. 화면의 평균 전달 지연은 알림이 생긴 시각과 그 알림을 받은 요청의 시각으로 계산한 값입니다. 실제로 잰 값은 폴링에서 그보다 6~22ms 길었고, 롱 폴링, SSE, WebSocket에서는 알림마다 0~5ms였습니다(같은 컴퓨터 안이라 네트워크 왕복은 거의 없습니다). 폴링에서도 브라우저는 요청마다 TCP 연결을 새로 맺지 않고 하나를 계속 다시 썼습니다(HTTP keep-alive). 그래서 마지막 열은 연결의 수가 아니라 서버가 먼저 보낼 수 있는 통로를 적었습니다. 덧붙여 확인한 것: 서버가 SSE 응답을 끝내자 브라우저는 3초 뒤 스스로 다시 연결했고, 서버가 WebSocket을 닫았을 때는 7초 동안 다시 연결하지 않았습니다. 롱 폴링의 요청은 보낸 지 30초가 되자 빈 배열을 받았습니다. new WebSocket 바로 다음 줄에서 send를 부르면 연결이 아직 열리지 않아 InvalidStateError가 납니다(그래서 화면의 코드는 onopen에서 보냅니다). 프록시, 로드밸런서와의 궁합과 서버가 여러 대일 때 Redis의 발행·구독을 두는 일은 실행하지 않았고, HTML 표준(EventSource), WebSocket 표준(RFC 6455), 스프링 문서를 따랐습니다.',
 });

@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=4d84950c67">
+<link rel="stylesheet" href="../../app.css?v=4258759867">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 자주 읽는 값을 매번 DB에서 가져오면 디스크와 쿼리 비용이 쌓이고, 애플리케이션 서버 각자의 메모리에 두면 서버가 여러 대일 때 서로 다른 값을 보게 된다. Redis는 여러 서버가 네트워크로 함께 접속하는 메모리 저장소로, 키 하나로 값을 바로 꺼내 DB 조회보다 가볍고 모든 서버가 같은 값을 보게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — 상품 정보나 조회 결과를 몇 분 동안 보관해 DB 조회를 줄이는 캐시, 서버 여러 대가 같은 로그인 정보를 보는 세션 저장소, 조회수나 좋아요 수를 INCR로 세는 카운터에 흔히 쓴다. 잃으면 안 되는 원본 데이터나 여러 조건을 섞은 검색은 관계형 DB에 두고, Redis에는 다시 만들 수 있는 값을 두는 것이 보통이다.</p>
 <p>Redis는 명령을 스레드 하나가 한 번에 하나씩 차례로 실행합니다. 그래서 락 없이도 명령 하나하나가 끼어들 틈 없이 실행되지만, 오래 걸리는 명령이 하나 끼면 그 뒤의 모든 명령이 줄을 섭니다.</p>
-<p>일부만 실행으로 확인 · Redis 8.10.2에서 원리를 측정해 확인(시간 값은 예시)</p>
+<p>실행으로 대조 · Redis 8.10.2에서 여덟 조합을 다섯 번씩 실행해 실행 순서(SLOWLOG)·기다림·INCR 값을 대조하고, 화면의 시간은 그 가운데 한 번의 실측값. 화면의 자바 코드가 보내는 명령은 스프링 데이터 Redis 4.1.1로 실행해 확인</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>Redis</dt>
@@ -50,36 +50,36 @@
 </dl>
 <h2>이렇게 바꿔 보세요</h2>
 <ul>
-<li><b>처음 설정으로</b> — KEYS 한 번에 다른 클라이언트들이 0.5초씩 멈춥니다.</li>
-<li><b>빠른 명령만 있을 때</b> — 모든 명령이 1ms 안에 끝납니다.</li>
+<li><b>처음 설정으로</b> — KEYS가 서버에서 실행되는 동안 다른 클라이언트의 명령은 응답을 받지 못합니다.</li>
+<li><b>빠른 명령만 있을 때</b> — 명령마다 서버에서 실행되는 시간은 1ms도 되지 않습니다.</li>
 <li><b>SCAN으로 바꾸면</b> — 조금씩 나눠 실행해서 사이사이에 다른 명령이 끼어들 수 있습니다.</li>
 <li><b>큰 컬렉션을 통째로 읽으면</b> — KEYS가 아니어도 값이 크면 같은 일이 생깁니다.</li>
 <li><b>동시에 INCR</b> — 한 줄로 실행되므로 증가가 사라지지 않습니다.</li>
 </ul>
 <h2>처음 설정으로 실행하면</h2>
 <ol>
-<li>Redis는 여러 클라이언트의 명령을 받아 한 줄로 세운 뒤, 스레드 하나가 앞에서부터 하나씩 실행합니다. 명령 하나가 끝나야 다음 명령을 시작합니다.</li>
-<li>서비스 A의 GET product:1: 0.1ms 동안 실행됐습니다.</li>
-<li>서비스 B의 GET product:2: 0.1ms 동안 실행됐습니다.</li>
-<li>관리자의 KEYS user:*: 500ms 동안 실행됐습니다. 이 명령이 실행되는 동안 Redis는 다른 어떤 명령도 처리하지 못합니다.</li>
-<li>서비스 A의 GET product:3: 앞의 명령이 끝나기를 499.2ms 기다린 뒤 0.1ms 동안 실행됐습니다.</li>
-<li>서비스 B의 SET cart:9 ...: 앞의 명령이 끝나기를 499.3ms 기다린 뒤 0.1ms 동안 실행됐습니다.</li>
-<li>서비스 A의 GET product:4: 앞의 명령이 끝나기를 498.4ms 기다린 뒤 0.1ms 동안 실행됐습니다.</li>
+<li>Redis는 여러 클라이언트의 명령을 받아 한 줄로 세운 뒤, 스레드 하나가 앞에서부터 하나씩 실행합니다. 명령 하나가 끝나야 다음 명령을 시작합니다. 아래의 시간은 실제 Redis에서 잰 값입니다.</li>
+<li>서비스 A의 GET product:1: 보낸 뒤 0.146ms 만에 응답을 받았습니다. 서버에서 실행된 시간은 0.004ms입니다.</li>
+<li>서비스 B의 GET product:2: 보낸 뒤 0.123ms 만에 응답을 받았습니다. 서버에서 실행된 시간은 0.001ms입니다.</li>
+<li>관리자의 KEYS user:*: 서버에서 242.2ms 동안 실행됐습니다. 이 명령이 실행되는 동안 Redis는 다른 어떤 명령도 실행하지 못합니다. 보낸 쪽이 응답을 모두 받기까지는 553.9ms가 걸렸습니다.</li>
+<li>서비스 A의 GET product:3: 보낸 뒤 240.5ms 만에야 응답을 받았습니다. 서버에서 실행된 시간은 0.003ms뿐이고, 나머지는 앞의 KEYS user:* 명령이 끝나기를 기다린 시간입니다.</li>
+<li>서비스 B의 SET cart:9 v: 보낸 뒤 240.3ms 만에야 응답을 받았습니다. 서버에서 실행된 시간은 0.005ms뿐이고, 나머지는 앞의 KEYS user:* 명령이 끝나기를 기다린 시간입니다.</li>
+<li>서비스 A의 GET product:4: 보낸 뒤 0.147ms 만에 응답을 받았습니다. 서버에서 실행된 시간은 0.001ms입니다.</li>
 </ol>
 <h3>실행 결과</h3>
 <ul>
-<li>평소 0.1ms에 끝나던 조회가 499.3ms를 기다렸습니다. Redis에 연결된 모든 서비스가 동시에 느려지고, 타임아웃이 걸려 있으면 캐시 조회가 줄줄이 실패합니다. 운영 중인 Redis에서 KEYS, 큰 컬렉션 통째 조회, 큰 키 삭제(DEL) 같은 명령을 피해야 하는 이유입니다.</li>
+<li>처음의 GET product:1은 0.146ms 만에 응답을 받았는데, KEYS user:* 명령이 실행되는 동안 보낸 명령은 240.5ms를 기다렸습니다. 그 명령이 서버에서 실행된 242.2ms 동안 Redis에 연결된 모든 서비스가 함께 멈춥니다. 타임아웃이 걸려 있으면 캐시 조회가 줄줄이 실패합니다. 운영 중인 Redis에서 KEYS, 큰 컬렉션 통째 조회, 큰 키 삭제(DEL) 같은 명령을 피해야 하는 이유입니다.</li>
 </ul>
 <h2>코드</h2>
 <pre>// 필요한 부분만 남김. redis는 스프링의 StringRedisTemplate
 
 // 서비스 A, B: 평범한 캐시 조회
-String v = redis.opsForValue().get(&quot;product:1&quot;);   // 0.1ms
+String v = redis.opsForValue().get(&quot;product:1&quot;);
 
 // 관리자 스크립트
 Set&lt;String&gt; keys = redis.keys(&quot;user:*&quot;);          // 전체 키를 한 번에 훑는다</pre>
 <h2>이 모형의 전제</h2>
-<p>명령의 실행 시간(GET 0.1ms, KEYS 500ms, 큰 리스트 조회 300ms, SCAN 한 번 0.5ms)은 크기의 차이를 보이기 위한 예시입니다. Redis가 명령을 한 스레드에서 차례로 실행한다는 점과 KEYS 대신 SCAN을 쓰라는 권고는 Redis 공식 문서를 따랐습니다. Redis 6부터 네트워크 입출력에는 여러 스레드를 쓸 수 있지만 명령 실행은 여전히 한 스레드입니다. 원리는 실제 Redis 8.10.2에서 확인했습니다(키 100만 개, 원소 50만 개짜리 리스트). KEYS가 도는 동안 다른 클라이언트의 GET이 최대 186ms, 큰 리스트 조회 동안 22ms를 기다렸고(평소에는 3ms 이하), SCAN(COUNT 1000)으로 나눠 훑는 동안에는 1.5ms를 넘지 않았습니다. 두 클라이언트가 같은 키에 20,000번씩 동시에 보낸 INCR의 최종 값은 정확히 40,000이었습니다. 화면의 시간 값은 이 측정값이 아니라 예시이며, 실제 시간은 데이터 크기와 장비에 따라 달라집니다.</p>
+<p>화면의 시간은 예시가 아니라 실제 Redis 8.10.2에서 잰 값입니다. Docker 컨테이너의 Redis(기본 설정)에 키 user:1~user:1000000과 원소 50만 개짜리 리스트 events를 넣고, 같은 Docker 네트워크의 다른 컨테이너에서 연결 세 개(서비스 A, 서비스 B, 관리자나 배치)로 위 순서대로 명령을 보냈습니다(verify/net/redis_run.js). 끼어드는 명령을 보내고 2ms 뒤에(SCAN은 20ms 뒤에) GET product:3과 SET cart:9를 보냈습니다. &quot;응답까지 걸린 시간&quot;은 보낸 쪽에서 잰 값이고, &quot;서버에서 실행된 시간&quot;과 실행 순서는 Redis의 SLOWLOG에 기록된 값입니다. 조합마다 다섯 번 실행했고, 화면에는 그 가운데 서비스 A·B의 가장 긴 응답 시간이 가운데(세 번째)인 실행의 값을 넣었습니다. 이 검증 환경에서는 다른 작업이 함께 돌고 있어 값이 크게 흔들렸습니다. 다섯 번에서 KEYS user:*는 서버에서 191~393ms 동안 실행됐고 그동안 보낸 GET과 SET은 189~388ms를 기다렸습니다. LRANGE events 0 -1은 20~50ms 동안 실행됐고 그동안 보낸 명령은 18~47ms를 기다렸습니다. SCAN은 매번 1,000번 만에 끝났고 한 번의 실행은 평균 0.3~0.7ms(가장 긴 한 번은 10.3ms)였으며, 훑는 동안 서비스 명령의 가장 긴 응답은 0.2~2.1ms였습니다. 끼어드는 명령이 없을 때 서비스 명령은 0.1~0.4ms 만에 응답을 받았습니다. 다섯 번 모두에서 GET product:3과 SET cart:9는 KEYS나 LRANGE의 실행이 끝나기 전에는 응답을 받지 못했고, view:1은 INCR 두 번 뒤에 정확히 12였습니다. 두 연결이 같은 키에 INCR을 20,000번씩 한꺼번에 보낸 뒤의 값도 정확히 40,000이었습니다. 화면의 자바 코드는 스프링 데이터 Redis 4.1.1(Lettuce 7.5.2)로 따로 실행해, 서버가 받은 명령이 GET, INCR, KEYS user:*, SCAN 0 MATCH user:* COUNT 1000(1,000번), LRANGE events 0 -1인 것을 확인했습니다. 시간은 데이터 크기와 장비, 그때의 부하에 따라 달라집니다. Redis 6부터 네트워크 입출력에는 여러 스레드를 쓸 수 있지만(이 실행은 기본값인 io-threads 1) 명령 실행은 여전히 한 스레드입니다.</p>
 <p>앞 실습: <a href="../../lab/partition/">파티셔닝</a> · 다음 실습: <a href="../../lab/nosql/">NoSQL과 문서 모델</a></p>
   </div>
 
@@ -172,6 +172,6 @@ Set&lt;String&gt; keys = redis.keys(&quot;user:*&quot;);          // 전체 키�
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=4d84950c67"></script>
+<script src="../../app.js?v=4258759867"></script>
 </body>
 </html>

@@ -1,1 +1,1 @@
-Lab.verify({ cache: ['part', '@Cacheable과 sync = true의 동작(스레드 20개 동시 호출 때 본문 실행 횟수, unless와 함께 쓸 때의 예외)은 스프링 7.0.9에서 실행해 확인. Redis 쪽(entryTtl, 잠그는 writer, 3.4부터 기본 writer가 잠그지 않음)은 공식 문서·소스와 대조했고 시간과 횟수는 모형'] });
+Lab.verify({ cache: ['run', '화면의 코드를 스프링 부트 4.1.1·스프링 데이터 Redis 4.1.1·Redis 8.10.2·MySQL 8.4.11로 30초씩 실행해 270가지 조합(초당 요청 1·5·20건)의 요청 하나하나와 결과 표를 대조. sync = true의 본문 실행 횟수와 unless 예외는 스프링 7.0.9에서 실행해 확인'] });

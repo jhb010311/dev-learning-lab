@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=2285486df0">
+<link rel="stylesheet" href="../../app.css?v=1e91a3a36c">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — If frequently read values are fetched from the database every time, the disk and query costs add up, and if each application server keeps them in its own memory, the servers see different values when there are several of them. Redis is an in-memory store that several servers connect to together over the network. It returns a value directly from a single key, which is lighter than a database query, and lets all servers see the same value.</p>
 <p><b>Where it's used today</b> — It is commonly used as a cache that keeps product information or query results for a few minutes to reduce database queries, as a session store where several servers see the same login information, and as a counter that counts views or likes with INCR. Original data that must not be lost and searches that mix several conditions stay in the relational database, and Redis usually holds values that can be created again.</p>
 <p>Redis runs commands one at a time, in order, on a single thread. That is why each command runs without anything cutting in, even without locks, but if one command takes a long time, every command behind it has to wait in line.</p>
-<p>Partly checked against real execution · The principle was measured and checked on Redis 8.10.2 (the time values are examples)</p>
+<p>Checked against real execution · The eight combinations were run five times each on Redis 8.10.2, and the execution order (SLOWLOG), the waiting, and the INCR values were compared; the times on the screen are measured values from one of those runs. The commands sent by the Java code on the screen were checked by running it with Spring Data Redis 4.1.1</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Redis</dt>
@@ -50,36 +50,36 @@
 </dl>
 <h2>Try these</h2>
 <ul>
-<li><b>Default settings</b> — One KEYS command stops the other clients for 0.5s each.</li>
-<li><b>With fast commands only</b> — Every command finishes within 1ms.</li>
+<li><b>Default settings</b> — While KEYS runs on the server, commands from the other clients get no reply.</li>
+<li><b>With fast commands only</b> — Each command runs on the server for less than 1ms.</li>
 <li><b>Switching to SCAN</b> — It runs in small pieces, so other commands can cut in between them.</li>
 <li><b>Reading a large collection whole</b> — Even without KEYS, the same thing happens when a value is large.</li>
 <li><b>INCR at the same time</b> — The commands run one at a time, so no increment is lost.</li>
 </ul>
 <h2>Running with the default settings</h2>
 <ol>
-<li>Redis receives the commands of several clients, puts them in a single line, and one thread runs them one by one from the front. The next command starts only after the current one has finished.</li>
-<li>Service A GET product:1: It ran for 0.1ms.</li>
-<li>Service B GET product:2: It ran for 0.1ms.</li>
-<li>Admin KEYS user:*: It ran for 500ms. While this command runs, Redis cannot process any other command.</li>
-<li>Service A GET product:3: After waiting 499.2ms for the preceding command to finish, it ran for 0.1ms.</li>
-<li>Service B SET cart:9 ...: After waiting 499.3ms for the preceding command to finish, it ran for 0.1ms.</li>
-<li>Service A GET product:4: After waiting 498.4ms for the preceding command to finish, it ran for 0.1ms.</li>
+<li>Redis receives the commands of several clients, puts them in a single line, and one thread runs them one by one from the front. The next command starts only after the current one has finished. The times below were measured on a real Redis.</li>
+<li>Service A GET product:1: The reply came 0.146ms after sending. It ran on the server for 0.004ms.</li>
+<li>Service B GET product:2: The reply came 0.123ms after sending. It ran on the server for 0.001ms.</li>
+<li>Admin KEYS user:*: It ran on the server for 242.2ms. While this command runs, Redis cannot run any other command. The sender needed 553.9ms to receive the whole reply.</li>
+<li>Service A GET product:3: The reply came 240.5ms after sending. It ran on the server for only 0.003ms, and the rest is the time it waited for the preceding KEYS user:* command to finish.</li>
+<li>Service B SET cart:9 v: The reply came 240.3ms after sending. It ran on the server for only 0.005ms, and the rest is the time it waited for the preceding KEYS user:* command to finish.</li>
+<li>Service A GET product:4: The reply came 0.147ms after sending. It ran on the server for 0.001ms.</li>
 </ol>
 <h3>Result of this run</h3>
 <ul>
-<li>A lookup that usually finishes in 0.1ms waited 499.3ms. All the services connected to Redis slow down at the same time, and if a timeout is set, cache lookups fail one after another. This is why you should avoid commands such as KEYS, reading a large collection whole, and deleting a large key (DEL) on a Redis that is in operation.</li>
+<li>The first GET product:1 got its reply in 0.146ms, but a command sent while the KEYS user:* command was running waited 240.5ms. During the 242.2ms that command ran on the server, all the services connected to Redis stop together. If a timeout is set, cache lookups fail one after another. This is why you should avoid commands such as KEYS, reading a large collection whole, and deleting a large key (DEL) on a Redis that is in operation.</li>
 </ul>
 <h2>Code</h2>
 <pre>// Only the needed parts are kept. redis is the StringRedisTemplate from Spring
 
 // Services A and B: ordinary cache lookups
-String v = redis.opsForValue().get(&quot;product:1&quot;);   // 0.1ms
+String v = redis.opsForValue().get(&quot;product:1&quot;);
 
 // Admin script
 Set&lt;String&gt; keys = redis.keys(&quot;user:*&quot;);          // scans all the keys at once</pre>
 <h2>Assumptions of this model</h2>
-<p>The run times of the commands (GET 0.1ms, KEYS 500ms, reading a large list 300ms, one SCAN 0.5ms) are examples to show the difference in size. That Redis runs commands one after another in a single thread, and the recommendation to use SCAN instead of KEYS, follow the official Redis documentation. Since Redis 6, several threads can be used for network I/O, but running commands is still done by one thread. The principle was checked on a real Redis 8.10.2 (1 million keys, a list of 500,000 elements). While KEYS was running, a GET from another client waited up to 186ms, and during the large list query it waited 22ms (usually 3ms or less), and while SCAN (COUNT 1000) walked through in pieces, it never exceeded 1.5ms. The final value of INCR sent by two clients at the same time, 20,000 times each, was exactly 40,000. The time values on the screen are examples, not these measured values, and the real times vary with the data size and the hardware.</p>
+<p>The times on the screen are not examples but values measured on a real Redis 8.10.2. Keys user:1 to user:1000000 and a list events of 500,000 elements were put into a Redis in a Docker container (default settings), and the commands were sent in the order above over three connections (service A, service B, and the admin or batch) from another container on the same Docker network (verify/net/redis_run.js). GET product:3 and SET cart:9 were sent 2ms after the command that cuts in (20ms after for SCAN). &quot;Time to the reply&quot; was measured by the sender, and &quot;time run on the server&quot; and the order of execution are the values recorded in the SLOWLOG of Redis. Each combination was run five times, and the screen shows the values of the run whose longest reply time of services A and B was the middle one (the third) of the five. This verification environment had other jobs running at the same time, so the values varied widely. Over the five runs, KEYS user:* ran on the server for 191 to 393ms, and the GET and SET sent meanwhile waited 189 to 388ms. LRANGE events 0 -1 ran for 20 to 50ms, and the commands sent meanwhile waited 18 to 47ms. SCAN finished in 1,000 calls every time, one call ran for 0.3 to 0.7ms on average (the longest single call was 10.3ms), and the longest reply of a service command during the scan was 0.2 to 2.1ms. With no command cutting in, the service commands got their replies in 0.1 to 0.4ms. In all five runs, GET product:3 and SET cart:9 got no reply before KEYS or LRANGE finished running, and view:1 was exactly 12 after the two INCR commands. The value after two connections sent INCR to the same key 20,000 times each, all at once, was also exactly 40,000. The Java code on the screen was run separately with Spring Data Redis 4.1.1 (Lettuce 7.5.2), and the commands the server received were confirmed to be GET, INCR, KEYS user:*, SCAN 0 MATCH user:* COUNT 1000 (1,000 calls), and LRANGE events 0 -1. The times depend on the data size, the machine, and the load at that moment. Since Redis 6, several threads can be used for network I/O (this run used the default, io-threads 1), but running commands is still done by one thread.</p>
 <p>Previous lab: <a href="../../lab/partition/">Partitioning</a> · Next lab: <a href="../../lab/nosql/">NoSQL and the document model</a></p>
   </div>
 
@@ -172,6 +172,6 @@ Set&lt;String&gt; keys = redis.keys(&quot;user:*&quot;);          // scans all t
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=2285486df0"></script>
+<script src="../../app.js?v=1e91a3a36c"></script>
 </body>
 </html>

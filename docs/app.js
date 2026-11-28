@@ -11957,7 +11957,7 @@ Lab.register({
     { t: 'entryTtl을 적지 않으면', q: 'entryTtl을 적지 않아 값이 만료되지 않게 두고 5초에 DB의 가격을 바꾸면', d: 'DB 조회는 처음 캐시를 채울 때뿐이지만, 바뀐 뒤의 요청은 모두 옛 가격을 받습니다.', v: { impl: 'plain', ttl: 'inf', rps: 5, dbt: '1', chg: true } },
     { t: '속에서는 이렇게 동작한다', q: '@Cacheable 없이 RedisTemplate으로 같은 일(Cache-Aside)을 직접 짜고 초당 20건, DB 2초로 돌리면', d: '@Cacheable이 프록시에서 하던 일을 메서드 본문에 직접 씁니다. 결과는 @Cacheable과 같고, 몰림도 똑같이 생깁니다.', v: { impl: 'aside', ttl: '10', rps: 20, dbt: '2', chg: false } },
   ],
-  // 화면의 코드는 verify/spring/cmp_cache.js가 스프링 데이터 Redis의 공식 시그니처를 옮긴 대역(verify/spring/cache_stubs)과 함께 javac로 컴파일해 본다.
+  // 화면의 코드는 verify/spring/cache_run.js가 package와 import 머리글만 붙여 스프링 데이터 Redis와 함께 컴파일하고, 실제 Redis와 MySQL로 실행한다.
   code: function (c) {
     var impl = c.impl, none = impl === 'none', aside = impl === 'aside', sync = impl === 'sync' || impl === 'lockw', lockw = impl === 'lockw', inf = c.ttl === 'inf', o = [];
     o.push('// import 줄은 생략했다.');
@@ -11996,7 +11996,7 @@ Lab.register({
     return o.join('\n');
   },
   label: function (c) { return { plain: '@Cacheable', sync: 'sync = true · 기본 writer', lockw: 'sync = true · 잠그는 writer', none: '캐시 없음', aside: 'RedisTemplate 직접' }[c.impl] + (c.impl === 'none' ? '' : ' · ' + (c.ttl === 'inf' ? '만료 없음' : 'TTL ' + c.ttl + '초')) + ' · 초당 ' + c.rps + '건 · DB ' + c.dbt + '초' + (c.chg ? ' · 5초에 원본 변경' : ''); },
-  columns: ['요청', '캐시 적중률', 'DB 조회', '동시에 몰린 DB 조회', '옛 값을 받은 요청', '평균 응답 시간'],
+  columns: ['요청', '캐시 적중률', 'DB 조회', '동시에 몰린 DB 조회', '옛 값을 받은 요청', '다른 요청의 조회를 기다린 요청'],
   simulate: function (c) {
     var impl = c.impl, none = impl === 'none', inf = c.ttl === 'inf', ttl = none ? 0 : inf ? Infinity : +c.ttl, dbt = +c.dbt, lock = impl === 'lockw', chg = !!c.chg, CHG = 5;
     var DUR = 30, fmt = Lab.fmt, reqs = [], ev = [], sets = [], expireAt = -1, has = false, cacheVer = '', loadDone = -1, loadVer = '', grp = null, queries = [], chgDone = false;
@@ -12031,7 +12031,7 @@ Lab.register({
     var hits = reqs.filter(function (r) { return r.kind === 'hit'; }).length, dbq = queries.length, waits = reqs.filter(function (r) { return r.kind === 'wait'; }).length;
     var stale = reqs.filter(function (r) { return chg && r.t >= CHG - 1e-9 && r.ver === 'old'; }), lastStale = stale.length ? stale[stale.length - 1].t : -1;
     var peak = 0; queries.forEach(function (q) { var n = queries.filter(function (x) { return x[0] <= q[0] + 1e-9 && x[1] > q[0] + 1e-9; }).length; if (n > peak) peak = n; });
-    var avg = reqs.reduce(function (a, r) { return a + (r.done - r.t); }, 0) / reqs.length, rate = Math.round(hits / reqs.length * 100);
+    var rate = Math.round(hits / reqs.length * 100);
     if (none) ev.push({ t: 0, s: '0.0초: 캐시가 없습니다. 모든 요청이 getProduct 본문을 실행해 DB를 조회합니다.' });
     ev.sort(function (a, b) { return a.t - b.t; });
     var sum = [];
@@ -12043,7 +12043,7 @@ Lab.register({
     if (!none && !inf) sum.push('entryTtl이 길수록 DB 조회는 줄지만, 원본이 바뀌어도 최대 TTL만큼 옛 값을 돌려줍니다. 얼마나 오래된 값까지 허용할 수 있는지가 TTL을 정하는 기준입니다.');
     if (!none && inf) sum.push('entryTtl을 적지 않으면 RedisCacheConfiguration.defaultCacheConfig()의 기본값대로 값이 만료되지 않습니다. DB 조회는 처음 캐시를 채울 때뿐이지만, 원본이 바뀌어도 캐시의 값을 지우기 전까지(@CacheEvict 등) 옛 값을 계속 돌려줍니다.');
     if (chg && !none) sum.push(stale.length ? fmt(CHG) + '초에 DB가 바뀐 뒤 요청 ' + stale.length + '건이 옛 가격을 받았습니다(마지막은 ' + fmt(lastStale) + '초에 들어온 요청). 값을 바꾸는 메서드에 @CacheEvict를 적어 캐시의 값을 함께 지우면 이 시간이 없어집니다.' : fmt(CHG) + '초에 DB가 바뀐 뒤 옛 가격을 받은 요청은 없었습니다.');
-    return { total: DUR, events: ev, summary: sum, reqs: reqs, queries: queries, sets: null, ttl: ttl, row: [reqs.length + '건', rate + '%', dbq + '번', peak + '건', chg ? stale.length + '건' : '원본을 바꾸지 않음', (Math.round(avg * 100) / 100) + '초'] };
+    return { total: DUR, events: ev, summary: sum, reqs: reqs, queries: queries, sets: null, ttl: ttl, row: [reqs.length + '건', rate + '%', dbq + '번', peak + '건', chg ? stale.length + '건' : '원본을 바꾸지 않음', waits + '건'] };
   },
   render: function (v, sim, t, H) {
     var c = sim.c, done = sim.reqs.filter(function (r) { return r.t <= t + 1e-9; }), hits = done.filter(function (r) { return r.kind === 'hit'; }).length, dbq = sim.queries.filter(function (q) { return q[0] <= t + 1e-9; }).length;
@@ -12065,7 +12065,7 @@ Lab.register({
     P.box('rate', 16, 270, 648, 34, { cls: 'plain', title: '캐시 적중률', right: (done.length ? Math.round(hits / done.length * 100) + '% (' + hits + ' / ' + done.length + ')' : '-') + (c.chg ? ' · 옛 값을 받은 요청 ' + stale + '건' : '') });
     P.note('요청을 받은 애플리케이션은 Redis 캐시를 먼저 보고, 값이 있으면 거기서 끝납니다(초록 화살표). 캐시에 없을 때만 애플리케이션이 메서드 본문을 실행해 DB를 조회하는 화살표가 생깁니다. 아래 줄에서 초록은 DB 조회가 없던 초, 빨강은 조회가 여러 건 몰린 초입니다.');
   },
-  assume: '한 개의 키(인기 상품 하나)만 다루고, 요청은 일정한 간격으로 들어온다고 가정했습니다. 캐시 응답 시간은 0.01초로 두었습니다. 잠그는 writer에서 기다리는 요청은 조회가 끝나는 순간 값을 받는다고 단순화했습니다(실제로는 잠금 키가 사라졌는지 기본 50밀리초마다 다시 확인합니다). 캐시가 가득 차서 키를 밀어내는 제거(eviction) 정책은 다루지 않습니다. 실제로 실행해 확인한 것은 스프링(spring-context 7.0.9) 쪽입니다. 빈 캐시에 스레드 20개가 같은 키로 동시에 부르면 @Cacheable은 본문을 20번, sync = true와 ConcurrentMapCacheManager는 1번 실행했고, sync = true여도 get(key, valueLoader)를 잠그지 않는 캐시 구현에서는 20번 실행했습니다(verify/spring/cache_probe.out.txt). Redis 서버와 spring-data-redis는 실행하지 않았습니다. entryTtl, 그 기본값이 만료 없음인 것, lockingRedisCacheWriter의 잠금 키와 잠금 범위(캐시 전체), Spring Data Redis 3.4부터 기본 writer가 잠그지 않는 것은 공식 문서와 소스(RedisCache, DefaultRedisCacheWriter)와 대조했습니다. 시간과 횟수는 동작 방식을 보이기 위한 모형이며 실제 Redis를 측정한 값이 아닙니다.',
+  assume: '한 개의 키(인기 상품 하나)만 다루고, 요청은 일정한 간격으로 들어온다고 가정했습니다. 캐시가 가득 차서 키를 밀어내는 제거(eviction) 정책은 다루지 않습니다. 화면의 코드(CacheConfig, ProductService)를 그대로 컴파일해 스프링 부트 4.1.1, 스프링 데이터 Redis 4.1.1(Lettuce 7.5.2), Redis 8.10.2, MySQL 8.4.11로 조합마다 30초씩 실제로 실행했고, 요청 하나하나가 캐시에서 받았는지, 본문을 실행해 DB를 조회했는지, 다른 요청의 조회를 기다렸는지와 받은 가격이 모형과 같았습니다(verify/spring/cache_run_probe.out.txt). 초당 요청 수는 1건, 5건, 20건만 실행했습니다. 화면에서 선언을 생략한 Product, ProductRepository, RedisTemplate 빈은 실행하려고 따로 만들었고, DB 조회 시간은 MySQL의 SLEEP으로 만들었습니다. 이때 조회가 화면의 값보다 25밀리초 일찍 끝나게 했습니다(1초라면 0.975초). 조회가 정확히 1초 걸리면 저장이 끝나는 순간과 다음 요청이 들어오는 순간이 겹쳐 순서가 실행마다 달라지기 때문이며, 모형은 그 순간에 저장이 먼저 끝난 것으로 계산합니다. 같은 까닭으로 가격을 바꾸는 UPDATE는 5초보다 15밀리초 먼저 보냈습니다. 검증 환경이 다른 작업으로 바빠 요청이나 저장이 늦어져 그 순서가 바뀐 실행은 버리고 그 조합만 다시 실행했습니다(234개 가운데 16개). 잠그는 writer에서는 기다리는 요청마다 Redis에 잠금 키 product~lock이 있는 것을 보았고, 기다리던 요청은 조회한 요청이 돌아온 뒤 44밀리초 안에 값을 받았습니다(잠금 키가 사라졌는지 기본 50밀리초마다 다시 확인합니다). 잠금이 걸린 동안에는 값이 캐시에 있는 다른 상품을 찾는 호출도 조회가 끝날 때까지 기다렸습니다. entryTtl을 적지 않은 구성에서 키에 남은 수명은 -1(만료 없음)이었습니다. 빈 캐시에 스레드 20개가 같은 키로 동시에 부르면 @Cacheable은 본문을 20번, sync = true와 ConcurrentMapCacheManager는 1번 실행했고, sync = true여도 get(key, valueLoader)를 잠그지 않는 캐시 구현에서는 20번 실행했습니다(spring-context 7.0.9, verify/spring/cache_probe.out.txt). Spring Data Redis 3.4부터 기본 writer가 잠그지 않게 되었다는 것은 공식 문서를 따랐고, 실행한 버전은 4.1.1입니다.',
 });
 
 Lab.register({
@@ -25833,7 +25833,7 @@ Lab.register({
   },
   codeBody: function (c) {
     if (c.algo === 'fixed') return '// redis는 Redis 서버에 명령을 보내는 Jedis 클라이언트 객체 (메서드 이름이 Redis 명령 INCR·EXPIRE와 같다)\n// 고정 윈도: 키 = 사용자 + 현재 초\nString key = "rate:" + userId + ":" + (now / 1000);\nlong count = redis.incr(key);            // 이번 초의 요청 수 +1\nif (count == 1) redis.expire(key, 1);    // 1초 뒤 사라짐\nif (count > 5) return tooManyRequests(); // 429';
-    if (c.algo === 'sliding') return '// redis는 Redis 서버에 명령을 보내는 Jedis 클라이언트 객체 (메서드 이름이 Redis 명령 ZREMRANGEBYSCORE·ZCARD·ZADD와 같다)\n// 슬라이딩 윈도: 최근 1초 안의 요청 시각을 모두 기록\nString key = "rate:" + userId;\nredis.zremrangeByScore(key, 0, now - 1000);   // 1초보다 오래된 기록 삭제\nif (redis.zcard(key) >= 5) return tooManyRequests();   // 429\nredis.zadd(key, now, requestId);';
+    if (c.algo === 'sliding') return '// redis는 Redis 서버에 명령을 보내는 Jedis 클라이언트 객체 (eval은 Redis 명령 EVAL을 보낸다)\n// 슬라이딩 윈도: 최근 1초 안에 통과한 요청의 시각을 모두 기록\n// 지우기, 세기, 기록하기를 Lua 스크립트 하나로 보낸다. Redis는 스크립트 하나를 실행하는 동안 다른 명령을 끼워 넣지 않는다\nString script =\n    "redis.call(\'ZREMRANGEBYSCORE\', KEYS[1], 0, ARGV[1] - 1000) "   // 1초보다 오래된 기록 삭제\n    + "if redis.call(\'ZCARD\', KEYS[1]) >= 5 then return 0 end "     // 이미 5건이면 0을 돌려줌\n    + "redis.call(\'ZADD\', KEYS[1], ARGV[1], ARGV[2]) return 1";     // 이번 요청을 기록하고 1을 돌려줌\nString key = "rate:" + userId;\nObject passed = redis.eval(script, List.of(key), List.of(String.valueOf(now), requestId));\nif ((Long) passed == 0) return tooManyRequests();   // 429';
     return '// 토큰 버킷: 용량 5, 초당 5개 보충\nBucket bucket = Bucket.builder()\n    .addLimit(limit -> limit.capacity(5)\n        .refillGreedy(5, Duration.ofSeconds(1)))\n    .build();\n\nif (!bucket.tryConsume(1)) return tooManyRequests();   // 토큰이 없으면 429';
   },
   label: function (c) { return { fixed: '고정 윈도', sliding: '슬라이딩 윈도', bucket: '토큰 버킷' }[c.algo] + ' · ' + { even: '고르게 초당 8건', edge: '경계에 몰림', burst: '한순간에 몰림' }[c.pat]; },
@@ -25859,7 +25859,7 @@ Lab.register({
     var pass = res.filter(function (r) { return r.ok; }), rej = res.length - pass.length, peak = 0;
     pass.forEach(function (p) { var n = pass.filter(function (q) { return q.t >= p.t - 1e-9 && q.t < p.t + 1 - 1e-9; }).length; if (n > peak) peak = n; });
     if (c.algo === 'fixed') sum.push(peak > L ? '고정 윈도는 정각마다 카운터가 0으로 돌아가므로, 경계 직전과 직후에 몰리면 짧은 시간에 제한의 두 배까지 통과합니다. 구현이 가장 단순하고 메모리도 적게 쓰는 대신 이런 틈이 있습니다.' : '고정 윈도는 구현이 단순합니다. 요청이 윈도 경계에 몰리면 순간적으로 제한의 두 배까지 통과할 수 있습니다.');
-    if (c.algo === 'sliding') sum.push('슬라이딩 윈도는 어느 1초 구간을 잡아도 5건을 넘지 않아 가장 정확합니다. 대신 요청마다 시각을 기록해야 해서 메모리와 연산이 더 듭니다.');
+    if (c.algo === 'sliding') sum.push('슬라이딩 윈도는 어느 1초 구간을 잡아도 5건을 넘지 않아 가장 정확합니다. 대신 요청마다 시각을 기록해야 해서 메모리와 연산이 더 듭니다. 화면의 코드가 지우기, 세기, 기록하기를 Lua 스크립트 하나로 보내는 것은, 명령 세 개로 따로 보내면 세는 명령과 기록하는 명령 사이에 다른 요청이 끼어들기 때문입니다. 명령을 따로 보내는 코드로 아무 기록이 없는 상태에서 12건을 동시에 처리하는 일을 20번 되풀이했더니 20번 가운데 13번 제한인 5건보다 많이 통과했습니다(많을 때는 11건).');
     if (c.algo === 'bucket') sum.push('토큰 버킷은 평소에 쓰지 않은 토큰을 용량만큼 모아 두었다가, 요청이 몰리면 그만큼은 한꺼번에 통과시킵니다. 그 뒤로는 토큰이 채워지는 속도(초당 5건)로만 통과합니다. 순간적인 몰림을 어느 정도 허용하면서 평균 속도를 지키고 싶을 때 씁니다.');
     sum.push('거절할 때는 429 상태 코드와 함께 언제 다시 시도하면 되는지(Retry-After 헤더)를 알려 주는 것이 좋습니다. 서버가 여러 대면 카운터를 Redis 같은 공용 저장소에 둬야 제한이 서버 수만큼 늘어나지 않습니다.');
     return { events: ev, summary: sum, n: res.length, row: [pass.length + '건', rej + '건', peak + '건'] };
@@ -25880,7 +25880,7 @@ Lab.register({
     P.box('no', 346, 250, 318, 34, { cls: res.length - ok ? 'bad' : 'ghost', title: '거절 (429)', right: (res.length - ok) + '건' });
     P.note('점 하나가 요청 하나이고, 왼쪽에서 오른쪽으로 시간이 흐릅니다. 초록은 통과, 빨강은 거절입니다. ' + (algo === 'fixed' ? '고정 윈도는 점선 경계에서 카운터를 0으로 되돌리므로, 경계 양쪽에 몰린 요청이 한도의 두 배까지 통과할 수 있습니다.' : algo === 'sliding' ? '슬라이딩 윈도는 점선 경계와 관계없이 "지금부터 1초 전까지"를 셉니다.' : ''));
   },
-  assume: '제한은 초당 5건으로 고정했습니다. 세 알고리즘의 동작은 널리 쓰이는 정의를 따랐습니다. 슬라이딩 윈도는 요청 시각을 모두 기록하는 방식(슬라이딩 윈도 로그)으로 구현했고, 토큰 버킷은 시간이 흐른 만큼 연속적으로 토큰이 채워진다고 보았습니다. 실제 서비스에서는 사용자나 IP, API 키 단위로 따로 셉니다. 고정 윈도와 슬라이딩 윈도는 자바나 스프링이 따로 주는 API가 없어 Redis 명령으로 직접 짠 모습을 보였습니다. 코드의 redis는 Jedis 클라이언트 객체이고, 메서드 이름과 인자는 Jedis 문서와 대조했을 뿐 Redis 서버로 실행하지는 않았습니다.',
+  assume: '제한은 초당 5건으로 고정했습니다. 슬라이딩 윈도는 통과한 요청의 시각을 모두 기록하는 방식(슬라이딩 윈도 로그)이고, 토큰 버킷은 Bucket4j의 refillGreedy대로 시간이 흐른 만큼 토큰이 채워집니다. 실제 서비스에서는 사용자나 IP, API 키 단위로 따로 셉니다. 고정 윈도와 슬라이딩 윈도는 자바나 스프링이 따로 주는 API가 없어 Redis 명령으로 직접 짠 모습을 보였습니다. 화면의 코드를 그대로 메서드 본문에 넣어 Redis 8.10.2, Jedis 8.1.0, Bucket4j 8.23.0으로 아홉 조합을 실행했습니다(verify/spring/ratelimit_probe.out.txt. 자바 프로그램은 Redis와 같은 Docker 네트워크의 컨테이너에서 실행). 화면의 코드 그대로(now는 System.currentTimeMillis(), Bucket4j는 기본 시계) 요청을 화면의 시각에 보내 열 번 실행했더니, 결과 표는 아홉 조합 모두 열 번 다 화면과 같았고, 요청 하나하나의 통과와 거절도 여덟 조합에서는 열 번 다 같았습니다. 슬라이딩 윈도에 요청이 고르게 들어오는 조합만은 열 번 가운데 네 번, 요청 4~6건의 통과와 거절이 화면과 뒤바뀌었습니다(통과한 수는 15건으로 같았습니다). 이 조합에는 두 요청이 정확히 1초 차이 나는 순간(0초와 1초 등)이 있어, 1초 전의 요청이 1~2밀리초 늦게 처리되었으면 그 기록이 아직 지워지지 않고 남기 때문입니다. 화면은 요청이 정한 시각에 정확히 처리된다고 보고 계산합니다. 그래서 코드의 now와 Bucket4j의 시계에 화면의 요청 시각을 그대로 넣어서도 실행했고(Bucket4j에는 시계를 바꾸는 withCustomTimePrecision 한 줄을 더했습니다), 이때는 아홉 조합 모두 요청마다 통과 여부와 카운터 값, 기록 수, 토큰 수(정수 부분)가 화면과 같았습니다. 한순간에 몰린 12건을 스레드 12개가 각자의 연결로 동시에 처리하게 해도 통과한 수는 같았습니다. 슬라이딩 윈도를 Lua 스크립트로 묶지 않고 명령 세 개로 따로 보내는 코드로, 아무 기록이 없는 상태에서 12건을 동시에 처리하는 일을 20번 되풀이했더니 20번 가운데 13번 제한인 5건보다 많이 통과했습니다(많을 때는 11건). HTTP 서버는 띄우지 않고 화면의 코드를 직접 불렀으므로, 429 응답을 실제로 보내는 부분은 실행하지 않았습니다(tooManyRequests는 예시로 만든 메서드).',
 });
 
 Lab.register({
@@ -26753,15 +26753,16 @@ Lab.register({
     { t: 'SSE인데 클라이언트도 자주 보내면', q: '방식은 SSE인데 알림이 12건이고 클라이언트도 서버로 자주 보내면', d: '보내는 쪽은 매번 별도의 HTTP 요청이 됩니다.', v: { how: 'sse', iv: '5', n: '12', up: true } },
   ],
   code: function (c) {
-    if (c.how === 'poll') return '// 브라우저\nsetInterval(async () => {\n    const res = await fetch("/notifications?after=" + lastId);\n    show(await res.json());              // 없으면 빈 배열\n}, ' + (+c.iv * 1000) + ');';
-    if (c.how === 'long') return '// 서버: 새 알림이 생길 때까지 응답을 미룬다 (최대 30초)\n// 컨트롤러 클래스의 메서드만 보임 (클래스 선언, 필드 선언, import는 생략)\n@GetMapping("/notifications")\nDeferredResult<List<Notification>> waitForNew(@RequestParam long after) {\n    var result = new DeferredResult<List<Notification>>(30_000L, List.of());\n    waiters.add(after, result);          // 알림이 생기면 result.setResult(...)\n    return result;\n}\n// 브라우저: 응답을 받으면 곧바로 다시 요청한다';
-    if (c.how === 'sse') return '// 서버: 컨트롤러 클래스의 메서드만 보임 (클래스 선언, 필드 선언, import는 생략)\n@GetMapping(value = "/notifications/stream", produces = TEXT_EVENT_STREAM_VALUE)\nSseEmitter stream() {\n    SseEmitter emitter = new SseEmitter(0L);\n    emitters.add(emitter);               // 알림이 생기면 emitter.send(...)\n    return emitter;\n}\n\n// 브라우저\nconst es = new EventSource("/notifications/stream");\nes.onmessage = e => show(JSON.parse(e.data));   // 끊기면 자동으로 다시 연결';
-    return '// 서버 (import는 생략. broadcast는 예시로 만든 메서드이고 그 선언도 생략)\n@Component\nclass ChatHandler extends TextWebSocketHandler {\n    protected void handleTextMessage(WebSocketSession s, TextMessage m) {\n        broadcast(m);                    // 받은 메시지를 다른 사람들에게 전달\n    }\n}\n\n// 브라우저\nconst ws = new WebSocket("wss://shop.example/chat");\nws.onmessage = e => show(e.data);\nws.send("안녕하세요");                    // 같은 연결로 보내기도 한다';
+    var up = c.up ? '\n\n// 브라우저가 서버로 보낼 때: 그때마다 별도의 HTTP 요청 (서버의 POST /messages 처리 코드는 생략)\nfetch("/messages", { method: "POST", body: "안녕하세요" });' : '';
+    if (c.how === 'poll') return '// 브라우저 (lastId와 show는 예시로 만든 변수와 함수이고 선언은 생략)\nsetInterval(async () => {\n    const res = await fetch("/notifications?after=" + lastId);\n    show(await res.json());              // 없으면 빈 배열\n}, ' + (+c.iv * 1000) + ');' + up;
+    if (c.how === 'long') return '// 서버: 새 알림이 생길 때까지 응답을 미룬다 (최대 30초)\n// 컨트롤러 클래스의 메서드만 보임 (클래스 선언, 필드 선언, import는 생략. waiters는 예시로 만든 객체)\n@GetMapping("/notifications")\nDeferredResult<List<Notification>> waitForNew(@RequestParam long after) {\n    var result = new DeferredResult<List<Notification>>(30_000L, List.of());\n    waiters.add(after, result);          // 알림이 생기면 result.setResult(...)\n    return result;\n}\n// 브라우저: 응답을 받으면 곧바로 다시 요청한다' + up;
+    if (c.how === 'sse') return '// 서버: 컨트롤러 클래스의 메서드만 보임 (클래스 선언, 필드 선언, import는 생략. emitters는 예시로 만든 객체)\n@GetMapping(value = "/notifications/stream", produces = TEXT_EVENT_STREAM_VALUE)\nSseEmitter stream() {\n    SseEmitter emitter = new SseEmitter(0L);\n    emitters.add(emitter);               // 알림이 생기면 emitter.send(...)\n    return emitter;\n}\n\n// 브라우저 (show는 예시로 만든 함수이고 선언은 생략)\nconst es = new EventSource("/notifications/stream");\nes.onmessage = e => show(JSON.parse(e.data));   // 끊기면 자동으로 다시 연결' + up;
+    return '// 서버 (import는 생략. broadcast는 예시로 만든 메서드이고 그 선언도 생략)\n@Component\nclass ChatHandler extends TextWebSocketHandler {\n    protected void handleTextMessage(WebSocketSession s, TextMessage m) {\n        broadcast(m);                    // 받은 메시지를 연결된 사람 모두에게 전달\n    }\n}\n\n// 브라우저 (show는 예시로 만든 함수이고 선언은 생략)\nconst ws = new WebSocket("wss://shop.example/chat");\nws.onmessage = e => show(e.data);' + (c.up ? '\nws.onopen = () => ws.send("안녕하세요");   // 연결이 열린 뒤에는 같은 연결로 보낸다' : '');
   },
   label: function (c) { return { poll: '폴링 ' + c.iv + '초', long: '롱 폴링', sse: 'SSE', ws: 'WebSocket' }[c.how] + ' · 알림 ' + c.n + '건' + (c.up ? ' · 클라이언트도 전송' : ''); },
-  columns: ['HTTP 요청 수', '빈손으로 끝난 요청', '평균 전달 지연', '열어 둔 연결'],
+  columns: ['HTTP 요청 수', '빈손으로 끝난 요청', '평균 전달 지연', '서버가 먼저 보낼 수 있는 통로'],
   simulate: function (c) {
-    var D = 30, n = +c.n, ev = [], rows = [], sum = [], evT = [], i, reqs = 0, empty = 0, delay = 0, conn = '없음 (요청할 때만)', ups = c.up ? 10 : 0;
+    var D = 30, n = +c.n, ev = [], rows = [], sum = [], evT = [], i, reqs = 0, empty = 0, delay = 0, conn = '없음 (요청할 때만 응답)', ups = c.up ? 10 : 0;
     for (i = 0; i < n; i++) evT.push(Math.round((D / n * (i + 0.37)) * 10) / 10);
     function push(s, k) { ev.push({ s: s, k: k, snap: { rows: rows.slice(), reqs: reqs, empty: empty } }); }
     function row(t, what, res, cls) { rows.push({ cells: [t === '수시로' ? t : t + '초', what, { v: res, cls: cls }] }); }
@@ -26775,14 +26776,15 @@ Lab.register({
       sum.push('폴링은 구현이 가장 단순합니다. 하지만 간격이 길면 알림이 늦고, 짧으면 소득 없는 요청이 서버에 쌓입니다. 사용자가 많으면 그 요청만으로 부하가 됩니다.');
     }
     if (c.how === 'long') {
-      conn = '응답을 기다리는 요청 1개가 항상 걸려 있음';
+      conn = '응답을 미뤄 둔 요청 1개가 항상 걸려 있음';
       reqs = 1; row('0.0', '요청 (응답 대기)', '서버가 응답을 미룸', 'hot'); push('브라우저가 요청을 보냅니다. 서버는 새 알림이 없으면 응답하지 않고 연결을 붙잡아 둡니다.', '');
       evT.forEach(function (x) { setLast(fmt(x) + '초에 알림 1건으로 응답', 'good'); reqs++; row(fmt(x), '곧바로 다시 요청 (응답 대기)', '서버가 응답을 미룸', 'hot'); push(fmt(x) + '초: 알림이 생기자 서버가 붙잡아 둔 요청에 즉시 응답합니다. 브라우저는 받자마자 다음 알림을 기다리는 요청을 다시 보냅니다.', 'good'); });
       setLast('30초 구간이 끝날 때까지 대기 중', ''); empty = 0; delay = 0.05; push('마지막 요청은 30초 구간이 끝날 때까지 아직 소식을 기다리는 중입니다(제한 시간 30초는 요청을 보낸 때부터 셉니다).', '');
       sum.push('롱 폴링은 알림이 생기는 즉시 전달하면서도 평범한 HTTP 요청만 씁니다. 대신 사용자마다 요청 하나가 서버에 계속 걸려 있고, 알림이 잦으면 매번 요청을 새로 맺어야 합니다.');
     }
+    if (c.up && (c.how === 'poll' || c.how === 'long')) { reqs += ups; row('수시로', '브라우저 → 서버 (POST)', '별도의 HTTP 요청 ' + ups + '번', 'hot'); push('클라이언트가 보내는 메시지 ' + ups + '건은 알림을 받는 요청과 따로, 보낼 때마다 HTTP 요청(POST)을 하나씩 합니다. 그래서 HTTP 요청 수가 ' + ups + '번 늘었습니다.', 'bad'); }
     if (c.how === 'sse' || c.how === 'ws') {
-      reqs = 1; conn = c.how === 'sse' ? '1개 (서버 → 브라우저 방향)' : '1개 (양방향)';
+      reqs = 1; conn = c.how === 'sse' ? '끝나지 않은 응답 1개 (서버 → 브라우저 방향)' : 'WebSocket 연결 1개 (양방향)';
       row('0.0', c.how === 'sse' ? 'GET /notifications/stream' : 'GET /chat (Upgrade: websocket)', c.how === 'sse' ? '200 OK, 응답을 끝내지 않고 열어 둠' : '101 Switching Protocols', 'good');
       push(c.how === 'sse' ? '브라우저가 요청을 한 번 보냅니다. 서버는 응답을 시작하되 끝내지 않고 연결을 열어 둡니다. 형식은 평범한 HTTP 응답이 계속 이어지는 것입니다.' : '브라우저가 HTTP 요청으로 "WebSocket으로 바꾸자"고 제안하고, 서버가 수락합니다. 이 순간부터 이 연결은 HTTP가 아니라 양쪽이 자유롭게 메시지를 보내는 통로가 됩니다.', '');
       evT.forEach(function (x) { row(fmt(x), '서버 → 브라우저', '알림 1건 (같은 연결로)', 'good'); });
@@ -26815,7 +26817,7 @@ Lab.register({
     P.size(680, end + 64);
     P.note('오른쪽으로 가는 화살표는 브라우저가 보낸 것, 왼쪽으로 오는 화살표는 서버가 보낸 것입니다. 회색 화살표는 새 소식 없이 돌아온 응답입니다. 서버가 먼저 보낼 수 있는 방식일수록 오른쪽으로 가는 화살표가 줄어듭니다.');
   },
-  assume: '30초 구간에 알림이 고르게 생긴다고 가정했습니다. 전달 지연에서 네트워크 왕복 시간은 무시했습니다. 클라이언트가 보내는 메시지는 30초에 10건으로 고정했습니다. 롱 폴링의 제한 시간은 30초로 두었습니다. 네 방식의 동작은 HTML 표준(EventSource), WebSocket 표준(RFC 6455), 스프링 문서의 설명을 따랐습니다.',
+  assume: '30초 구간에 알림이 고르게 생긴다고 가정했습니다. 클라이언트가 보내는 메시지는 30초에 10건으로 고정했습니다(0초에 1건, 그 뒤 3초마다 1건). 롱 폴링의 제한 시간은 30초로 두었습니다. 화면의 서버 코드(waitForNew, stream, ChatHandler)를 그대로 컴파일해 스프링 부트 4.1.1(내장 톰캣 11.0.24, 스프링 웹소켓 7.0.9)로 띄우고, 화면의 브라우저 코드를 이 컴퓨터의 Chrome 158(창 없이 실행)에서 그대로 실행해, 서로 다른 36가지 실행으로 72가지 조합을 모두 대조했습니다(verify/spring/realtime_probe.out.txt). 브라우저가 보낸 HTTP 요청 수(개발자 도구의 기록)와 서버가 받은 요청 수, 빈 응답의 수, 폴링 요청마다 받은 알림의 수, 30초가 지난 순간에 열려 있던 통로가 모두 화면과 같았습니다. 바꾼 것은 WebSocket 주소 하나입니다(wss://shop.example/chat 대신 이 서버의 ws:// 주소). 롱 폴링은 화면에 브라우저 코드가 없어 "응답을 받으면 곧바로 다시 요청한다"는 반복문을 넣었고, 폴링의 서버 쪽, POST /messages, 예시로 만든 waiters, emitters, broadcast, show는 실행하려고 따로 만들었습니다. 화면의 평균 전달 지연은 알림이 생긴 시각과 그 알림을 받은 요청의 시각으로 계산한 값입니다. 실제로 잰 값은 폴링에서 그보다 6~22ms 길었고, 롱 폴링, SSE, WebSocket에서는 알림마다 0~5ms였습니다(같은 컴퓨터 안이라 네트워크 왕복은 거의 없습니다). 폴링에서도 브라우저는 요청마다 TCP 연결을 새로 맺지 않고 하나를 계속 다시 썼습니다(HTTP keep-alive). 그래서 마지막 열은 연결의 수가 아니라 서버가 먼저 보낼 수 있는 통로를 적었습니다. 덧붙여 확인한 것: 서버가 SSE 응답을 끝내자 브라우저는 3초 뒤 스스로 다시 연결했고, 서버가 WebSocket을 닫았을 때는 7초 동안 다시 연결하지 않았습니다. 롱 폴링의 요청은 보낸 지 30초가 되자 빈 배열을 받았습니다. new WebSocket 바로 다음 줄에서 send를 부르면 연결이 아직 열리지 않아 InvalidStateError가 납니다(그래서 화면의 코드는 onopen에서 보냅니다). 프록시, 로드밸런서와의 궁합과 서버가 여러 대일 때 Redis의 발행·구독을 두는 일은 실행하지 않았고, HTML 표준(EventSource), WebSocket 표준(RFC 6455), 스프링 문서를 따랐습니다.',
 });
 
 Lab.register({
@@ -27530,49 +27532,56 @@ Lab.register({
     { id: 'incr', label: '두 클라이언트가 같은 키에 동시에 INCR을 보낸다', type: 'check', value: false },
   ],
   presets: [
-    { t: '처음 설정으로', q: '중간에 KEYS user:* 명령이 끼어들면 다른 클라이언트는 어떻게 되나', d: 'KEYS 한 번에 다른 클라이언트들이 0.5초씩 멈춥니다.', v: { slow: 'keys', incr: false } },
-    { t: '빠른 명령만 있을 때', q: '끼어드는 명령 없이 빠른 명령만 있으면', d: '모든 명령이 1ms 안에 끝납니다.', v: { slow: 'none', incr: false } },
+    { t: '처음 설정으로', q: '중간에 KEYS user:* 명령이 끼어들면 다른 클라이언트는 어떻게 되나', d: 'KEYS가 서버에서 실행되는 동안 다른 클라이언트의 명령은 응답을 받지 못합니다.', v: { slow: 'keys', incr: false } },
+    { t: '빠른 명령만 있을 때', q: '끼어드는 명령 없이 빠른 명령만 있으면', d: '명령마다 서버에서 실행되는 시간은 1ms도 되지 않습니다.', v: { slow: 'none', incr: false } },
     { t: 'SCAN으로 바꾸면', q: 'KEYS 대신 SCAN으로 조금씩(COUNT 1000) 나눠서 훑으면', d: '조금씩 나눠 실행해서 사이사이에 다른 명령이 끼어들 수 있습니다.', v: { slow: 'scan', incr: false } },
     { t: '큰 컬렉션을 통째로 읽으면', q: 'KEYS 대신 원소 50만 개짜리 리스트를 LRANGE 0 -1로 통째로 조회하면', d: 'KEYS가 아니어도 값이 크면 같은 일이 생깁니다.', v: { slow: 'big', incr: false } },
     { t: '동시에 INCR', q: '끼어드는 명령 없이 두 클라이언트가 같은 키에 동시에 INCR을 보내면', d: '한 줄로 실행되므로 증가가 사라지지 않습니다.', v: { slow: 'none', incr: true } },
   ],
   code: function (c) {
     var s = { none: '', keys: '\n// 관리자 스크립트\nSet<String> keys = redis.keys("user:*");          // 전체 키를 한 번에 훑는다', scan: '\n// 관리자 스크립트\nScanOptions opt = ScanOptions.scanOptions().match("user:*").count(1000).build();\ntry (Cursor<String> cur = redis.scan(opt)) {       // 조금씩 나눠 훑는다. count(1000)은 한 번에 훑을 양의 힌트\n    cur.forEachRemaining(this::handle);            // handle은 예시로 만든 메서드\n}', big: '\n// 배치 작업\nList<String> all = redis.opsForList().range("events", 0, -1);   // 50만 개 전부' }[c.slow];
-    return '// 필요한 부분만 남김. redis는 스프링의 StringRedisTemplate\n\n// 서비스 A, B: 평범한 캐시 조회\nString v = redis.opsForValue().get("product:1");   // 0.1ms\n' + (c.incr ? '\n// 서비스 A, B가 동시에\nredis.opsForValue().increment("view:1");           // 읽기+더하기+쓰기가 명령 하나\n' : '') + s;
+    return '// 필요한 부분만 남김. redis는 스프링의 StringRedisTemplate\n\n// 서비스 A, B: 평범한 캐시 조회\nString v = redis.opsForValue().get("product:1");\n' + (c.incr ? '\n// 서비스 A, B가 동시에\nredis.opsForValue().increment("view:1");           // 읽기+더하기+쓰기가 명령 하나\n' : '') + s;
   },
   label: function (c) { return { none: '빠른 명령만', keys: 'KEYS 포함', scan: 'SCAN 포함', big: '큰 리스트 조회 포함' }[c.slow] + (c.incr ? ' · 동시 INCR' : ''); },
-  columns: ['가장 오래 기다린 명령', '전체 처리 시간', '다른 클라이언트가 멈춘 시간'],
+  columns: ['끼어든 명령이 서버에서 실행된 시간', '서비스 A·B가 응답을 가장 오래 기다린 시간', 'view:1의 값'],
+  // 실제 Redis에서 잰 값(verify/net/redis_run.js를 조합마다 다섯 번 실행한 것 가운데 서비스 A·B의 가장 긴 응답 시간이 가운데인 실행. cmp_redis.js --write가 이 여덟 줄을 써넣는다). 줄의 순서는 Redis가 실행한 순서다.
+  // rows의 한 줄: [보낸 곳, 명령, 보낸 뒤 응답까지(ms), 서버에서 실행된 시간(마이크로초)]. SCAN이 연달아 실행된 구간은 [보낸 곳, 'SCAN', 첫 명령, 횟수, 응답까지의 평균(ms), 실행 시간의 평균(마이크로초)]
+  M: {
+    'none|0': { rows: [['A', 'GET product:1', 0.143, 5], ['B', 'GET product:2', 0.099, 1], ['A', 'GET product:3', 0.178, 3], ['B', 'SET cart:9 v', 0.227, 6], ['A', 'GET product:4', 0.159, 1]], admin: null },
+    'none|1': { rows: [['A', 'GET product:1', 0.155, 5], ['B', 'GET product:2', 0.117, 1], ['A', 'INCR view:1', 0.122, 4], ['B', 'INCR view:1', 0.098, 1], ['A', 'GET product:3', 0.155, 3], ['B', 'SET cart:9 v', 0.134, 7], ['A', 'GET product:4', 0.149, 1]], admin: null },
+    'keys|0': { rows: [['A', 'GET product:1', 0.146, 4], ['B', 'GET product:2', 0.123, 1], ['admin', 'KEYS user:*', 553.933, 242189], ['A', 'GET product:3', 240.5, 3], ['B', 'SET cart:9 v', 240.342, 5], ['A', 'GET product:4', 0.147, 1]], admin: null },
+    'keys|1': { rows: [['A', 'GET product:1', 0.202, 5], ['B', 'GET product:2', 0.22, 1], ['A', 'INCR view:1', 0.188, 4], ['B', 'INCR view:1', 0.203, 1], ['admin', 'KEYS user:*', 623.036, 265052], ['A', 'GET product:3', 263.552, 3], ['B', 'SET cart:9 v', 263.337, 5], ['A', 'GET product:4', 0.218, 2]], admin: null },
+    'scan|0': { rows: [['A', 'GET product:1', 0.132, 2], ['B', 'GET product:2', 0.1, 1], ['admin', 'SCAN', 'SCAN 0 MATCH user:* COUNT 1000', 13, 1.562, 401.1], ['A', 'GET product:3', 0.189, 2], ['B', 'SET cart:9 v', 0.223, 3], ['admin', 'SCAN', 'SCAN 862912 MATCH user:* COUNT 1000', 23, 0.901, 333.8], ['A', 'GET product:4', 0.615, 2], ['admin', 'SCAN', 'SCAN 752784 MATCH user:* COUNT 1000', 964, 1.001, 372.4]], admin: { calls: 1000, keys: 1000000, ms: 1024.425, avgUs: 371.9 } },
+    'scan|1': { rows: [['A', 'GET product:1', 0.167, 5], ['B', 'GET product:2', 0.152, 1], ['A', 'INCR view:1', 0.153, 4], ['B', 'INCR view:1', 0.154, 1], ['admin', 'SCAN', 'SCAN 0 MATCH user:* COUNT 1000', 19, 1.092, 425.9], ['A', 'GET product:3', 0.432, 2], ['B', 'SET cart:9 v', 0.27, 5], ['admin', 'SCAN', 'SCAN 214816 MATCH user:* COUNT 1000', 21, 0.961, 374.5], ['A', 'GET product:4', 0.215, 3], ['admin', 'SCAN', 'SCAN 8784 MATCH user:* COUNT 1000', 960, 1.357, 544.2]], admin: { calls: 1000, keys: 1000000, ms: 1356.175, avgUs: 538.4 } },
+    'big|0': { rows: [['A', 'GET product:1', 0.253, 6], ['B', 'GET product:2', 0.229, 1], ['admin', 'LRANGE events 0 -1', 273.248, 35655], ['A', 'GET product:3', 33.763, 6], ['B', 'SET cart:9 v', 33.515, 8], ['A', 'GET product:4', 0.241, 3]], admin: null },
+    'big|1': { rows: [['A', 'GET product:1', 0.155, 7], ['B', 'GET product:2', 0.117, 2], ['A', 'INCR view:1', 0.148, 3], ['B', 'INCR view:1', 0.134, 1], ['admin', 'LRANGE events 0 -1', 298.472, 39996], ['A', 'GET product:3', 34.77, 7], ['B', 'SET cart:9 v', 34.185, 9], ['A', 'GET product:4', 0.227, 5]], admin: null },
+  },
   simulate: function (c) {
-    var ev = [], rows = [], sum = [], t = 0, maxWait = 0, stall = 0, q = [], val = 10;
-    function add(who, cmd, dur, at) { q.push({ who: who, cmd: cmd, dur: dur, at: at }); }
-    add('서비스 A', 'GET product:1', 0.1, 0); add('서비스 B', 'GET product:2', 0.1, 0);
-    if (c.incr) { add('서비스 A', 'INCR view:1', 0.1, 0.1); add('서비스 B', 'INCR view:1', 0.1, 0.1); }
-    if (c.slow === 'keys') add('관리자', 'KEYS user:*', 500, 0.2);
-    if (c.slow === 'big') add('배치', 'LRANGE events 0 -1', 300, 0.2);
-    if (c.slow === 'scan') add('관리자', 'SCAN 0 MATCH user:* COUNT 1000', 0.5, 0.2);
-    add('서비스 A', 'GET product:3', 0.1, 1); add('서비스 B', 'SET cart:9 ...', 0.1, 1);
-    if (c.slow === 'scan') add('관리자', 'SCAN <받은 커서> ... (다음 묶음)', 0.5, 1.2);
-    add('서비스 A', 'GET product:4', 0.1, 2);
-    if (c.slow === 'scan') add('관리자', 'SCAN <받은 커서> ... (커서 0이 올 때까지 반복)', 0.5, 2.2);
+    var d = this.M[c.slow + '|' + (c.incr ? 1 : 0)], ev = [], rows = [], sum = [], val = 10, slowMs = 0, slowCmd = '', worst = 0, maxRun = 0, first = d.rows[0][2];
+    var who = { A: '서비스 A', B: '서비스 B', admin: c.slow === 'big' ? '배치' : '관리자' };
+    var f = function (x) { return (x >= 1 ? x.toFixed(1) : x.toFixed(3)) + 'ms'; }, num = function (n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ','); };
     function push(s, k) { ev.push({ s: s, k: k, snap: { rows: rows.slice(), val: val } }); }
-    var f = function (x) { return (Math.round(x * 10) / 10) + 'ms'; };
-    push('Redis는 여러 클라이언트의 명령을 받아 한 줄로 세운 뒤, 스레드 하나가 앞에서부터 하나씩 실행합니다. 명령 하나가 끝나야 다음 명령을 시작합니다.', '');
-    q.forEach(function (x) {
-      var start = Math.max(t, x.at), wait = start - x.at; t = start + x.dur; if (wait > maxWait) maxWait = wait; if (wait > 1 && x.who.indexOf('서비스') === 0) stall = Math.max(stall, wait);
-      var note = '';
-      if (x.cmd.indexOf('INCR') === 0) { val++; note = ' 값은 이제 ' + val + '입니다. 읽고 더하고 쓰는 과정 전체가 명령 하나라서 중간에 다른 명령이 끼어들 수 없습니다.'; }
-      rows.push({ cells: [x.who, x.cmd, { v: f(wait), cls: wait > 1 ? 'bad' : '' }, { v: f(x.dur), cls: x.dur > 10 ? 'bad' : '' }] });
-      push(x.who + '의 ' + x.cmd + ': ' + (wait > 1 ? '앞의 명령이 끝나기를 ' + f(wait) + ' 기다린 뒤 ' : '') + f(x.dur) + ' 동안 실행됐습니다.' + (x.dur > 10 ? ' 이 명령이 실행되는 동안 Redis는 다른 어떤 명령도 처리하지 못합니다.' : '') + note, x.dur > 10 || wait > 1 ? 'bad' : '');
+    push('Redis는 여러 클라이언트의 명령을 받아 한 줄로 세운 뒤, 스레드 하나가 앞에서부터 하나씩 실행합니다. 명령 하나가 끝나야 다음 명령을 시작합니다. 아래의 시간은 실제 Redis에서 잰 값입니다.', '');
+    d.rows.forEach(function (x, i) {
+      var name = who[x[0]], svc = x[0] !== 'admin', scan = x[1] === 'SCAN', ms = scan ? x[4] : x[2], run = (scan ? x[5] : x[3]) / 1000, slow = !svc && !scan, lastScan = scan && d.rows.slice(i + 1).every(function (y) { return y[1] !== 'SCAN'; });
+      var cmd = scan ? (x[2].indexOf('SCAN 0 ') === 0 ? 'SCAN 0' : 'SCAN <받은 커서>') + (x[3] > 1 ? ' … COUNT 1000, 이어서 ' + num(x[3]) + '번' : ' MATCH user:* COUNT 1000') : x[1];
+      var waited = svc && slowMs > 0 && ms >= slowMs / 2, note = '';
+      if (slow) { slowMs = run; slowCmd = cmd; } if (svc && ms > worst) worst = ms; if (run > maxRun) maxRun = run;
+      if (x[1].indexOf('INCR') === 0) { val++; note = ' 응답으로 받은 값은 ' + val + '입니다. 읽고 더하고 쓰는 과정 전체가 명령 하나라서 중간에 다른 명령이 끼어들 수 없습니다.'; }
+      rows.push({ cells: [name, cmd, { v: f(ms), cls: waited ? 'bad' : '' }, { v: f(run), cls: run > 10 ? 'bad' : '' }] });
+      if (slow) push(name + '의 ' + cmd + ': 서버에서 ' + f(run) + ' 동안 실행됐습니다. 이 명령이 실행되는 동안 Redis는 다른 어떤 명령도 실행하지 못합니다. 보낸 쪽이 응답을 모두 받기까지는 ' + f(ms) + '가 걸렸습니다.', 'bad');
+      else if (scan) push(name + '의 ' + cmd + ': ' + (x[3] > 1 ? '한 번마다 평균 ' + f(run) + ' 동안 실행됐고, 보낸 뒤 응답까지는 평균 ' + f(ms) + '가 걸렸습니다.' : '서버에서 ' + f(run) + ' 동안 실행됐고, 보낸 뒤 ' + f(ms) + ' 만에 응답을 받았습니다.') + (lastScan ? ' 커서가 0으로 돌아와 끝났습니다. SCAN을 모두 ' + num(d.admin.calls) + '번 보내 키 ' + num(d.admin.keys) + '개를 받았고, 처음부터 끝까지 ' + f(d.admin.ms) + '가 걸렸습니다.' : ' 응답으로 받은 커서를 다음 SCAN에 넘깁니다.'), '');
+      else push(name + '의 ' + cmd + ': 보낸 뒤 ' + f(ms) + (waited ? ' 만에야 응답을 받았습니다. 서버에서 실행된 시간은 ' + f(run) + '뿐이고, 나머지는 앞의 ' + slowCmd + ' 명령이 끝나기를 기다린 시간입니다.' : ' 만에 응답을 받았습니다. 서버에서 실행된 시간은 ' + f(run) + '입니다.') + note, waited ? 'bad' : '');
     });
-    if (c.slow === 'keys' || c.slow === 'big') sum.push('평소 0.1ms에 끝나던 조회가 ' + f(stall) + '를 기다렸습니다. Redis에 연결된 모든 서비스가 동시에 느려지고, 타임아웃이 걸려 있으면 캐시 조회가 줄줄이 실패합니다. 운영 중인 Redis에서 KEYS, 큰 컬렉션 통째 조회, 큰 키 삭제(DEL) 같은 명령을 피해야 하는 이유입니다.');
-    if (c.slow === 'scan') sum.push('SCAN은 전체를 한 번에 훑지 않고 조금씩 나눠 실행합니다. 한 번의 실행이 짧아서 그 사이에 다른 명령이 끼어들 수 있습니다. 전체를 다 훑는 데는 더 오래 걸리지만 다른 클라이언트를 멈추게 하지 않습니다. COUNT 1000은 한 번에 훑을 양의 힌트일 뿐 돌려줄 키 수가 아닙니다. MATCH를 함께 쓰면 거르고 남은 키만 돌아오므로 한 번에 받는 키가 그보다 적거나 0개일 수도 있습니다. 응답의 커서를 다음 SCAN에 넘기고, 커서가 0으로 돌아오면 끝입니다.');
-    if (c.slow === 'none') sum.push('명령 하나하나가 메모리에서 아주 빠르게 끝나기 때문에, 스레드 하나로도 초당 수만 건 이상을 처리합니다. 스레드가 하나라서 락 경쟁과 교대 비용이 없는 것도 빠른 이유입니다.');
+    if (c.slow === 'keys' || c.slow === 'big') sum.push('처음의 GET product:1은 ' + f(first) + ' 만에 응답을 받았는데, ' + slowCmd + ' 명령이 실행되는 동안 보낸 명령은 ' + f(worst) + '를 기다렸습니다. 그 명령이 서버에서 실행된 ' + f(slowMs) + ' 동안 Redis에 연결된 모든 서비스가 함께 멈춥니다. 타임아웃이 걸려 있으면 캐시 조회가 줄줄이 실패합니다. 운영 중인 Redis에서 KEYS, 큰 컬렉션 통째 조회, 큰 키 삭제(DEL) 같은 명령을 피해야 하는 이유입니다.');
+    if (c.slow === 'scan') sum.push('SCAN은 전체를 한 번에 훑지 않고 조금씩 나눠 실행합니다. 한 번의 실행이 평균 ' + f(d.admin.avgUs / 1000) + '로 짧아서 그 사이에 다른 명령이 끼어들 수 있고, 훑는 동안 보낸 서비스 A·B의 명령은 길어야 ' + f(worst) + ' 만에 응답을 받았습니다. 대신 전체를 다 훑는 데는 SCAN을 ' + num(d.admin.calls) + '번 보내 ' + f(d.admin.ms) + '가 걸렸습니다. COUNT 1000은 한 번에 훑을 양의 힌트일 뿐 돌려줄 키 수가 아닙니다. MATCH를 함께 쓰면 거르고 남은 키만 돌아오므로 한 번에 받는 키가 그보다 적거나 0개일 수도 있습니다. 응답의 커서를 다음 SCAN에 넘기고, 커서가 0으로 돌아오면 끝입니다.');
+    if (c.slow === 'none') sum.push('이 실행에서 명령이 서버에서 실행된 시간은 가장 긴 것이 ' + f(maxRun) + '였습니다. 명령 하나하나가 메모리에서 아주 빠르게 끝나기 때문에 스레드 하나로도 많은 명령을 처리합니다. 스레드가 하나라서 락 경쟁과 교대 비용이 없는 것도 빠른 이유입니다. 응답까지 걸린 시간의 대부분은 명령과 응답이 네트워크를 오가는 시간입니다.');
     if (c.incr) sum.push('두 클라이언트가 동시에 INCR을 보내도 Redis 안에서는 차례로 실행되므로 값이 정확히 2 올랐습니다. 애플리케이션에서 "GET으로 읽고, 더해서, SET으로 쓰기"를 하면 그 사이에 다른 클라이언트가 끼어들 수 있지만, 명령 하나로 끝내면 안전합니다. 여러 명령을 묶어야 하면 Lua 스크립트나 트랜잭션(MULTI)을 씁니다.');
-    return { events: ev, summary: sum, row: [f(maxWait), f(t), stall ? f(stall) : '없음'] };
+    return { events: ev, summary: sum, row: [c.slow === 'none' ? '없음' : c.slow === 'scan' ? 'SCAN ' + num(d.admin.calls) + '번, 한 번에 평균 ' + f(d.admin.avgUs / 1000) : f(slowMs), f(worst), c.incr ? String(val) : '10 (INCR을 보내지 않음)'] };
   },
   render: function (v, sim, t, H, shown) {
     var last = shown[shown.length - 1], s = last ? last.snap : { rows: [], val: 10 };
-    if (s.rows.length) H.table(v, ['보낸 곳', '명령', '기다린 시간', '실행 시간'], s.rows, 'Redis가 실행한 순서'); else H.text(v, '아직 실행된 명령이 없습니다.');
+    if (s.rows.length) H.table(v, ['보낸 곳', '명령', '응답까지 걸린 시간', '서버에서 실행된 시간'], s.rows, 'Redis가 실행한 순서'); else H.text(v, '아직 실행된 명령이 없습니다.');
   },
   // 그림: 여러 클라이언트가 보낸 명령이 한 줄로 서서 스레드 하나에 의해 차례로 실행된다.
   draw: function (P, sim, shown) {
@@ -27580,12 +27589,12 @@ Lab.register({
     P.size(680, 122 + Math.max(1, n) * 32 + (sim.c.incr ? 50 : 0) + 16);
     P.box('th', 16, 16, 648, 38, { cls: 'hot', title: '명령을 실행하는 스레드는 하나뿐', right: '한 번에 명령 하나만 실행' });
     P.region('ord', 16, 68, 648, 48 + Math.max(1, n) * 32, '실행된 순서 (위에서 아래로)');
-    rows.forEach(function (r, i) { var run = P.c(r.cells[3]), waitc = P.c(r.cells[2]); P.box('cmd' + i, 28, 102 + i * 32, 624, 27, { cls: (run === 'bad' ? 'bad' : waitc === 'bad' ? 'hot' : 'good') + (i === n - 1 ? ' now' : ''), title: P.v(r.cells[0]) + ': ' + P.v(r.cells[1]), right: '대기 ' + P.v(r.cells[2]) + ' · 실행 ' + P.v(r.cells[3]) }); });
+    rows.forEach(function (r, i) { var run = P.c(r.cells[3]), waitc = P.c(r.cells[2]); P.box('cmd' + i, 28, 102 + i * 32, 624, 27, { cls: (run === 'bad' ? 'bad' : waitc === 'bad' ? 'hot' : 'good') + (i === n - 1 ? ' now' : ''), title: P.v(r.cells[0]) + ': ' + P.v(r.cells[1]), right: '응답 ' + P.v(r.cells[2]) + ' · 실행 ' + P.v(r.cells[3]) }); });
     if (!n) P.text('none', 340, 124, '아직 실행된 명령이 없습니다', { cls: 'mut', anchor: 'middle' });
     if (sim.c.incr) P.box('val', 16, 128 + Math.max(1, n) * 32, 648, 34, { cls: 'plain', title: 'view:1의 값 (처음 10)', right: String(s.val) });
-    P.note('빨간 줄은 오래 걸린 명령, 노란 줄은 그 명령이 끝나기를 기다리느라 늦어진 명령, 굵은 테두리는 방금 실행된 명령입니다.');
+    P.note('빨간 줄은 서버에서 오래 실행된 명령, 노란 줄은 그 명령이 끝나기를 기다리느라 응답이 늦어진 명령, 굵은 테두리는 방금 실행된 명령입니다. "응답"은 보낸 뒤 응답을 받기까지 걸린 시간, "실행"은 서버에서 실행된 시간입니다.');
   },
-  assume: '명령의 실행 시간(GET 0.1ms, KEYS 500ms, 큰 리스트 조회 300ms, SCAN 한 번 0.5ms)은 크기의 차이를 보이기 위한 예시입니다. Redis가 명령을 한 스레드에서 차례로 실행한다는 점과 KEYS 대신 SCAN을 쓰라는 권고는 Redis 공식 문서를 따랐습니다. Redis 6부터 네트워크 입출력에는 여러 스레드를 쓸 수 있지만 명령 실행은 여전히 한 스레드입니다. 원리는 실제 Redis 8.10.2에서 확인했습니다(키 100만 개, 원소 50만 개짜리 리스트). KEYS가 도는 동안 다른 클라이언트의 GET이 최대 186ms, 큰 리스트 조회 동안 22ms를 기다렸고(평소에는 3ms 이하), SCAN(COUNT 1000)으로 나눠 훑는 동안에는 1.5ms를 넘지 않았습니다. 두 클라이언트가 같은 키에 20,000번씩 동시에 보낸 INCR의 최종 값은 정확히 40,000이었습니다. 화면의 시간 값은 이 측정값이 아니라 예시이며, 실제 시간은 데이터 크기와 장비에 따라 달라집니다.',
+  assume: '화면의 시간은 예시가 아니라 실제 Redis 8.10.2에서 잰 값입니다. Docker 컨테이너의 Redis(기본 설정)에 키 user:1~user:1000000과 원소 50만 개짜리 리스트 events를 넣고, 같은 Docker 네트워크의 다른 컨테이너에서 연결 세 개(서비스 A, 서비스 B, 관리자나 배치)로 위 순서대로 명령을 보냈습니다(verify/net/redis_run.js). 끼어드는 명령을 보내고 2ms 뒤에(SCAN은 20ms 뒤에) GET product:3과 SET cart:9를 보냈습니다. "응답까지 걸린 시간"은 보낸 쪽에서 잰 값이고, "서버에서 실행된 시간"과 실행 순서는 Redis의 SLOWLOG에 기록된 값입니다. 조합마다 다섯 번 실행했고, 화면에는 그 가운데 서비스 A·B의 가장 긴 응답 시간이 가운데(세 번째)인 실행의 값을 넣었습니다. 이 검증 환경에서는 다른 작업이 함께 돌고 있어 값이 크게 흔들렸습니다. 다섯 번에서 KEYS user:*는 서버에서 191~393ms 동안 실행됐고 그동안 보낸 GET과 SET은 189~388ms를 기다렸습니다. LRANGE events 0 -1은 20~50ms 동안 실행됐고 그동안 보낸 명령은 18~47ms를 기다렸습니다. SCAN은 매번 1,000번 만에 끝났고 한 번의 실행은 평균 0.3~0.7ms(가장 긴 한 번은 10.3ms)였으며, 훑는 동안 서비스 명령의 가장 긴 응답은 0.2~2.1ms였습니다. 끼어드는 명령이 없을 때 서비스 명령은 0.1~0.4ms 만에 응답을 받았습니다. 다섯 번 모두에서 GET product:3과 SET cart:9는 KEYS나 LRANGE의 실행이 끝나기 전에는 응답을 받지 못했고, view:1은 INCR 두 번 뒤에 정확히 12였습니다. 두 연결이 같은 키에 INCR을 20,000번씩 한꺼번에 보낸 뒤의 값도 정확히 40,000이었습니다. 화면의 자바 코드는 스프링 데이터 Redis 4.1.1(Lettuce 7.5.2)로 따로 실행해, 서버가 받은 명령이 GET, INCR, KEYS user:*, SCAN 0 MATCH user:* COUNT 1000(1,000번), LRANGE events 0 -1인 것을 확인했습니다. 시간은 데이터 크기와 장비, 그때의 부하에 따라 달라집니다. Redis 6부터 네트워크 입출력에는 여러 스레드를 쓸 수 있지만(이 실행은 기본값인 io-threads 1) 명령 실행은 여전히 한 스레드입니다.',
 });
 
 Lab.register({
@@ -34908,13 +34917,13 @@ Lab.verify({
   oauth: ['run', '네 가지 상황을 127.0.0.1에 띄운 스프링 시큐리티 7.1.1의 OAuth2 클라이언트(화면의 application.yml), OAuth 2.0 인가 서버, 리소스 서버로 실행해 오간 요청의 순서와 경로, 매개변수, 결과를 대조. 실제 카카오에는 접속하지 않았고, state를 검증하지 않았을 때의 결과는 RFC 6749를 따름'],
   tcp: ['doc', 'TCP 표준(RFC 9293)'],
   config: ['run', '스프링 부트 4.1.1로 32가지 조합을 실행해 대조'],
-  realtime: ['doc', 'HTML 표준, WebSocket 표준(RFC 6455), 스프링 문서'],
+  realtime: ['run', '스프링 부트 4.1.1(DeferredResult·SseEmitter·TextWebSocketHandler)과 Chrome 158로 화면의 서버·브라우저 코드를 실행해 72가지 조합의 요청 수·빈 응답·알림 도착 차례·열린 통로를 대조. 프록시와 여러 서버 구성은 표준·문서'],
   autoconf: ['run', '화면의 구성(스타터의 jar만 둔 클래스패스, application.yml, MyConfig)을 스프링 부트 4.1.1로 --debug 실행해 예순네 가지 조합을 조건 평가 보고서·등록된 빈과 대조(MySQL 8.4.11)'],
   k8s: ['doc', '쿠버네티스 공식 문서'],
   trace: ['doc', 'W3C Trace Context 표준과 OpenTelemetry 문서'],
   gaplock: ['run', 'MySQL 8.4.11에서 열두 가지 조합의 실제 락과 대기를 대조'],
   undoredo: ['run', 'MySQL 8.4.11 전용 컨테이너에서 네 가지 경우를 모두 실행해 대조. 장애는 mysqld 강제 종료(SIGKILL)로 만들고, 데이터 파일의 값과 복구 로그를 직접 확인'],
-  redis: ['part', 'Redis 8.10.2에서 원리를 측정해 확인(시간 값은 예시)'],
+  redis: ['run', 'Redis 8.10.2에서 여덟 조합을 다섯 번씩 실행해 실행 순서(SLOWLOG)·기다림·INCR 값을 대조하고, 화면의 시간은 그 가운데 한 번의 실측값. 화면의 자바 코드가 보내는 명령은 스프링 데이터 Redis 4.1.1로 실행해 확인'],
   servlet: ['run', '톰캣 11.0.24와 스프링 부트 4.1.1에 48가지 요청을 보내 대조'],
   idem: ['run', '화면의 요청을 curl 8.22.0으로 스프링 부트 4.1.1 서버에 보내고 iptables로 요청·응답 패킷을 버려 아흔 가지 조합을 대조'],
   mvc: ['run', '스프링 부트 4.1.1 서버에 열여섯 가지 요청을 보내 대조'],
@@ -34927,7 +34936,7 @@ Lab.verify({
   index: ['run', 'MySQL 8.4에서 쉰네 가지 조합을 실행해 대조 (계획, Handler_read 값, 옵티마이저가 계산한 비용)'],
   scale: ['model', '관계를 보이는 예시 수치'],
   replica: ['run', 'MySQL 8.4.11 두 대의 비동기 복제와 스프링 부트 4.1.1 서비스 코드로 복제 지연 18가지를, MySQL과 Redis 8.10.2 복제본으로 네트워크 단절 2가지를 실행해 대조. 복제 시간은 복제본의 행 잠금으로 만든 값'],
-  ratelimit: ['model', '널리 쓰이는 알고리즘 정의대로 만든 모형'],
+  ratelimit: ['part', 'Redis 8.10.2·Jedis 8.1.0·Bucket4j 8.23.0으로 화면의 코드를 실행해 아홉 조합을 대조. 결과 표는 실제 시계로 열 번 모두 같고, 요청 하나하나는 여덟 조합이 같음(정확히 1초 경계에 걸리는 슬라이딩 윈도·고르게는 실행마다 다를 수 있음. 화면의 시각을 시계에 넣으면 아홉 조합 모두 같음)'],
   mq: ['run', '36개 조합을 Spring Boot 4.1.1(주문 서버·메일 서버)과 RabbitMQ 4.4.1(Docker rabbitmq:4)·Spring AMQP 4.1.1로 실행해 대조(화면의 메서드를 그대로 컴파일). 응답 시간은 이 컴퓨터에서 잰 값'],
   cicd: ['model', '개념 모형(실제 도구로 확인하지 않음)'],
 });
@@ -34960,7 +34969,7 @@ Lab.verify({ bufferpool: ['run', 'MySQL 8.4.11 전용 컨테이너(버퍼 풀 12
 
 Lab.verify({ bulk: ['run', 'Hibernate 7.4.5와 H2에서 66가지 조합을 실행해 SQL의 종류와 순서, 읽은 값, DB의 값, 예외를 대조'] });
 
-Lab.verify({ cache: ['part', '@Cacheable과 sync = true의 동작(스레드 20개 동시 호출 때 본문 실행 횟수, unless와 함께 쓸 때의 예외)은 스프링 7.0.9에서 실행해 확인. Redis 쪽(entryTtl, 잠그는 writer, 3.4부터 기본 writer가 잠그지 않음)은 공식 문서·소스와 대조했고 시간과 횟수는 모형'] });
+Lab.verify({ cache: ['run', '화면의 코드를 스프링 부트 4.1.1·스프링 데이터 Redis 4.1.1·Redis 8.10.2·MySQL 8.4.11로 30초씩 실행해 270가지 조합(초당 요청 1·5·20건)의 요청 하나하나와 결과 표를 대조. sync = true의 본문 실행 횟수와 unless 예외는 스프링 7.0.9에서 실행해 확인'] });
 
 Lab.verify({ cache_basic: ['run', 'Spring Framework 7.0.9(spring-context, @EnableCaching + ConcurrentMapCacheManager)와 JDK 21에서 아홉 가지 조합을 화면과 같은 소스로 컴파일하고 실행해, 출력과 프록시 여부, 단계마다 캐시에 적힌 값을 대조'] });
 

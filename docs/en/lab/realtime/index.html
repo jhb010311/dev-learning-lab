@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=2285486df0">
+<link rel="stylesheet" href="../../app.css?v=1e91a3a36c">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — If the browser asks every few seconds so that it can show news right away, most requests come back empty, the load on the server grows, and notifications are still delayed by up to the length of the interval. SSE and WebSocket keep one connection open and let the server send news the moment it occurs, so it arrives immediately without anyone asking.</p>
 <p><b>Where it's used today</b> — SSE is used where the server only needs to send, such as notification badges, delivery status, progress of a long task, and price quotes, and WebSocket is used where both sides exchange messages often, such as chat, collaborative editing, and online games. In Spring they are built with SseEmitter and WebSocketHandler. If the information changes only once every few minutes, simple polling is enough.</p>
 <p>HTTP works by the client asking and the server answering, so even when the server has a new notification, it cannot speak first. The options are to ask periodically (polling), to hold the answer back (long polling), to keep the connection open and stream data through it (SSE), or to switch to a two-way channel (WebSocket).</p>
-<p>Checked against documentation and standards · Checked against the HTML standard, the WebSocket standard (RFC 6455), and the Spring documentation</p>
+<p>Checked against real execution · The server and browser code on the screen was run on Spring Boot 4.1.1 (DeferredResult, SseEmitter, TextWebSocketHandler) and Chrome 158, and the request counts, empty responses, order of notification arrival, and open channels were compared for all 72 combinations. Proxies and multi-server setups follow the standards and documentation</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>SSE (server-sent events) and polling</dt>
@@ -73,13 +73,13 @@
 <li>Polling is the simplest to implement. But if the interval is long, notifications arrive late, and if it is short, requests that gain nothing pile up on the server. With many users, those requests alone become a load.</li>
 </ul>
 <h2>Code</h2>
-<pre>// Browser
+<pre>// Browser (lastId and show are an example variable and function; their declarations are omitted)
 setInterval(async () =&gt; {
     const res = await fetch(&quot;/notifications?after=&quot; + lastId);
     show(await res.json());              // an empty array if there is nothing
 }, 5000);</pre>
 <h2>Assumptions of this model</h2>
-<p>Notifications are assumed to be created evenly across the 30-second window. Network round-trip time is ignored in the delivery delay. The messages the client sends are fixed at 10 per 30 seconds. The long-polling time limit is set to 30 seconds. The behavior of the four methods follows the explanations in the HTML standard (EventSource), the WebSocket standard (RFC 6455), and the Spring documentation.</p>
+<p>Notifications are assumed to occur evenly over the 30-second window. The messages the client sends are fixed at 10 in 30 seconds (one at 0 seconds, then one every 3 seconds). The timeout of long polling is set to 30 seconds. The server code on the screen (waitForNew, stream, and ChatHandler) was compiled as it is and started on Spring Boot 4.1.1 (embedded Tomcat 11.0.24, Spring WebSocket 7.0.9), and the browser code on the screen was run as it is in Chrome 158 on this computer (headless), so all 72 combinations were compared through 36 distinct runs (verify/spring/realtime_probe.out.txt). The number of HTTP requests the browser sent (recorded by the developer tools) and the number the server received, the number of empty responses, the number of notifications each polling request received, and the channel left open at the moment 30 seconds had passed all matched the screen. The only thing changed is the WebSocket address (the ws:// address of this server instead of wss://shop.example/chat). Long polling has no browser code on the screen, so a loop that does what it says (&quot;as soon as it gets a response, it requests again&quot;) was added, and the server side of polling, POST /messages, and the example waiters, emitters, broadcast, and show were written separately to run it. The average delivery delay on the screen is calculated from the time a notification occurred and the time of the request that received it. The measured values were 6 to 22ms longer than that for polling, and 0 to 5ms per notification for long polling, SSE, and WebSocket (inside the same computer there is almost no network round trip). Even with polling, the browser did not open a new TCP connection for each request but kept reusing one (HTTP keep-alive). That is why the last column shows not the number of connections but the channel on which the server can send first. Also checked: when the server ended the SSE response, the browser reconnected by itself 3 seconds later, and when the server closed the WebSocket, it did not reconnect for 7 seconds. A long-polling request received an empty array 30 seconds after it was sent. Calling send on the line right after new WebSocket throws InvalidStateError because the connection is not open yet (so the code on the screen sends in onopen). How well these work with proxies and load balancers, and putting Redis publish/subscribe in between when there are several servers, were not run; they follow the HTML standard (EventSource), the WebSocket standard (RFC 6455), and the Spring documentation.</p>
 <p>Previous lab: <a href="../../lab/cors/">CORS</a> · Next lab: <a href="../../lab/tls/">TLS handshake</a></p>
   </div>
 
@@ -172,6 +172,6 @@ setInterval(async () =&gt; {
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=2285486df0"></script>
+<script src="../../app.js?v=1e91a3a36c"></script>
 </body>
 </html>

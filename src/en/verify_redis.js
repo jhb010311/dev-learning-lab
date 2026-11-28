@@ -1,1 +1,1 @@
-Lab.verify({ redis: ['part', 'The principle was measured and checked on Redis 8.10.2 (the time values are examples)'] });
+Lab.verify({ redis: ['run', 'The eight combinations were run five times each on Redis 8.10.2, and the execution order (SLOWLOG), the waiting, and the INCR values were compared; the times on the screen are measured values from one of those runs. The commands sent by the Java code on the screen were checked by running it with Spring Data Redis 4.1.1'] });

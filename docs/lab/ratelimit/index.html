@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=4d84950c67">
+<link rel="stylesheet" href="../../app.css?v=4258759867">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 요청 수를 제한하지 않으면 처리 능력을 넘는 요청이 몰릴 때 스레드와 DB 커넥션이 바닥나, 모든 요청이 함께 느려지거나 실패한다. 요청 수 제한은 들어오는 입구에서 요청을 세어 기준을 넘는 것을 일을 시작하기 전에 429로 돌려보내, 받아들인 요청만큼은 제대로 처리되게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — 공개 API에서 API 키나 사용자별로 분당 호출 수를 정할 때, 로그인이나 인증 문자 발송처럼 반복 시도를 막아야 하는 곳에 쓴다. 서버가 여러 대면 각자 센 수가 합쳐지지 않으므로 Redis 같은 공유 저장소나 API 게이트웨이에서 함께 센다(Spring Cloud Gateway의 RequestRateLimiter 필터는 Redis로 세는 토큰 버킷 구현을 제공한다).</p>
 <p>요청이 한꺼번에 몰리면 서버를 지키기 위해 일부를 거절합니다(429 Too Many Requests). &quot;초당 5건&quot;이라는 같은 제한도 세는 방법에 따라 통과하는 요청이 달라집니다.</p>
-<p>개념 모형 · 널리 쓰이는 알고리즘 정의대로 만든 모형</p>
+<p>일부만 실행으로 확인 · Redis 8.10.2·Jedis 8.1.0·Bucket4j 8.23.0으로 화면의 코드를 실행해 아홉 조합을 대조. 결과 표는 실제 시계로 열 번 모두 같고, 요청 하나하나는 여덟 조합이 같음(정확히 1초 경계에 걸리는 슬라이딩 윈도·고르게는 실행마다 다를 수 있음. 화면의 시각을 시계에 넣으면 아홉 조합 모두 같음)</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>Rate Limiting</dt>
@@ -85,7 +85,7 @@ long count = redis.incr(key);            // 이번 초의 요청 수 +1
 if (count == 1) redis.expire(key, 1);    // 1초 뒤 사라짐
 if (count &gt; 5) return tooManyRequests(); // 429</pre>
 <h2>이 모형의 전제</h2>
-<p>제한은 초당 5건으로 고정했습니다. 세 알고리즘의 동작은 널리 쓰이는 정의를 따랐습니다. 슬라이딩 윈도는 요청 시각을 모두 기록하는 방식(슬라이딩 윈도 로그)으로 구현했고, 토큰 버킷은 시간이 흐른 만큼 연속적으로 토큰이 채워진다고 보았습니다. 실제 서비스에서는 사용자나 IP, API 키 단위로 따로 셉니다. 고정 윈도와 슬라이딩 윈도는 자바나 스프링이 따로 주는 API가 없어 Redis 명령으로 직접 짠 모습을 보였습니다. 코드의 redis는 Jedis 클라이언트 객체이고, 메서드 이름과 인자는 Jedis 문서와 대조했을 뿐 Redis 서버로 실행하지는 않았습니다.</p>
+<p>제한은 초당 5건으로 고정했습니다. 슬라이딩 윈도는 통과한 요청의 시각을 모두 기록하는 방식(슬라이딩 윈도 로그)이고, 토큰 버킷은 Bucket4j의 refillGreedy대로 시간이 흐른 만큼 토큰이 채워집니다. 실제 서비스에서는 사용자나 IP, API 키 단위로 따로 셉니다. 고정 윈도와 슬라이딩 윈도는 자바나 스프링이 따로 주는 API가 없어 Redis 명령으로 직접 짠 모습을 보였습니다. 화면의 코드를 그대로 메서드 본문에 넣어 Redis 8.10.2, Jedis 8.1.0, Bucket4j 8.23.0으로 아홉 조합을 실행했습니다(verify/spring/ratelimit_probe.out.txt. 자바 프로그램은 Redis와 같은 Docker 네트워크의 컨테이너에서 실행). 화면의 코드 그대로(now는 System.currentTimeMillis(), Bucket4j는 기본 시계) 요청을 화면의 시각에 보내 열 번 실행했더니, 결과 표는 아홉 조합 모두 열 번 다 화면과 같았고, 요청 하나하나의 통과와 거절도 여덟 조합에서는 열 번 다 같았습니다. 슬라이딩 윈도에 요청이 고르게 들어오는 조합만은 열 번 가운데 네 번, 요청 4~6건의 통과와 거절이 화면과 뒤바뀌었습니다(통과한 수는 15건으로 같았습니다). 이 조합에는 두 요청이 정확히 1초 차이 나는 순간(0초와 1초 등)이 있어, 1초 전의 요청이 1~2밀리초 늦게 처리되었으면 그 기록이 아직 지워지지 않고 남기 때문입니다. 화면은 요청이 정한 시각에 정확히 처리된다고 보고 계산합니다. 그래서 코드의 now와 Bucket4j의 시계에 화면의 요청 시각을 그대로 넣어서도 실행했고(Bucket4j에는 시계를 바꾸는 withCustomTimePrecision 한 줄을 더했습니다), 이때는 아홉 조합 모두 요청마다 통과 여부와 카운터 값, 기록 수, 토큰 수(정수 부분)가 화면과 같았습니다. 한순간에 몰린 12건을 스레드 12개가 각자의 연결로 동시에 처리하게 해도 통과한 수는 같았습니다. 슬라이딩 윈도를 Lua 스크립트로 묶지 않고 명령 세 개로 따로 보내는 코드로, 아무 기록이 없는 상태에서 12건을 동시에 처리하는 일을 20번 되풀이했더니 20번 가운데 13번 제한인 5건보다 많이 통과했습니다(많을 때는 11건). HTTP 서버는 띄우지 않고 화면의 코드를 직접 불렀으므로, 429 응답을 실제로 보내는 부분은 실행하지 않았습니다(tooManyRequests는 예시로 만든 메서드).</p>
 <p>앞 실습: <a href="../../lab/infoleak/">정보 누출</a> · 다음 실습: <a href="../../lab/supplychain/">의존성과 공급망</a></p>
   </div>
 
@@ -178,6 +178,6 @@ if (count &gt; 5) return tooManyRequests(); // 429</pre>
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=4d84950c67"></script>
+<script src="../../app.js?v=4258759867"></script>
 </body>
 </html>
