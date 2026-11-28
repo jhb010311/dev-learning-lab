@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=1e91a3a36c">
+<link rel="stylesheet" href="../../app.css?v=47b3584814">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — A request handled on a single server could be followed through that server's logs alone, but once services were split and began calling each other over the network, one request passes through several servers and the time it takes is divided among them. Distributed tracing ties together the span records that each service leaves, using the same ID, and lays them out on a time axis, so you can see which span is slow across service boundaries.</p>
 <p><b>Where it's used today</b> — It is used in systems split into several services (microservice architecture) to find a slow request or the service that caused an error. In Spring Boot, Micrometer Tracing passes the trace ID along automatically and also prints it in the logs, and the collected records are viewed with tools such as Zipkin, Jaeger, and Grafana Tempo. Recording every request produces a large amount of stored data, so usually only a portion is collected as a sample.</p>
 <p>One order request passes through the gateway, the order service, the payment service, and the external payment provider in turn. Logs pile up separately in each service, so without a common ID that ties together the logs of the same request, it is hard to find where the time went.</p>
-<p>Checked against documentation and standards · The W3C Trace Context standard and the OpenTelemetry documentation</p>
+<p>Checked against real execution · Eight combinations run and compared with three Spring Boot 4.1.1 servers (the gateway role played by a Spring MVC server), an untraced external payment provider server, and MySQL 8.4.11. Tracing with Micrometer Tracing 1.7.1 and the OpenTelemetry 1.62.0 bridge (sampling probability 1.0); spans received by a SpanExporter bean to check the parent relationships and self times of seven spans, the traceparent headers, and the trace IDs in the logs. Times are shown as the added delays</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Distributed tracing (trace ID, span)</dt>
@@ -63,32 +63,43 @@
 </ul>
 <h2>Running with the default settings</h2>
 <ol>
-<li>The request arrives at the gateway. It has no trace ID, so a new trace ID (4bf92f35…) is created. This ID goes along with the request until it ends. The gateway's processing is the first span.</li>
-<li>When the gateway calls the order service, it puts the trace ID and its own span ID into the HTTP headers. The order service picks up the same trace ID and records its own processing as a new span (its parent is the gateway's span).</li>
-<li>The order service queries the database (30ms). This query is recorded as a span too.</li>
-<li>The order service calls the payment service. The trace ID is passed in the headers again. Each time a log is written, the trace ID held in the MDC is printed with it automatically.</li>
-<li>The payment service calls the external payment provider API (2000ms). When the response comes back, the spans close in reverse order: the external payment provider API, the payment service, the order service, and the gateway. Total: 2095ms.</li>
-<li>When you look up a single trace ID in the tracing system (Zipkin, Tempo, and so on), the five spans are drawn on a time axis in a staircase shape. The span with the longest self time (its inner calls excluded) is &quot;Payment provider API&quot;. You can see right away where it is slow.</li>
+<li>The request arrives at the gateway: the incoming request has no trace header, so a new trace ID is created (for example 4bf92f35…; it is 32 hexadecimal digits and chosen randomly for each request). This ID goes along with the request until it ends, and the gateway's handling of the request is the first span (a server span).</li>
+<li>The gateway calls the order service: this call becomes one span on the gateway side (a client span), and the trace ID and the ID of this client span are sent in the HTTP header traceparent. The order service picks up the same trace ID and records its own processing as a new server span, whose parent is the gateway's client span.</li>
+<li>The order service queries the database (added delay 30ms). This query is wrapped with the Observation API, so it is recorded as one span. Spring Boot does not turn JDBC queries into spans by itself.</li>
+<li>The order service calls the payment service: again the call is left as a client span, and the trace ID is passed in the traceparent header. Each time a log is written, the trace ID and span ID held in the MDC are printed on the log line automatically.</li>
+<li>The payment service calls the external payment provider API (added delay 2000ms). The request to the external payment provider also carries the traceparent header, but the provider does not record traces, so this part shows up only as one client span measured by the payment service. As the response comes back, the spans close from the innermost outward. The added delays sum to 2095ms, and the actual response time is a little longer because of processing time.</li>
+<li>You look up a single trace ID in the tracing system (Zipkin, Tempo, and so on): the seven spans left by the three services are drawn on a time axis in a staircase shape, following their parent relationships. The span with the longest self time (its inner calls excluded) is &quot;Payment provider API call&quot;. You can see right away where it is slow.</li>
 </ol>
 <h3>Result of this run</h3>
 <ul>
-<li>A trace ID is a number attached to a whole request, and a span is one part of it (the processing of one service, one query, or one external call). Each span records its parent span, so the call relationships can be rebuilt as a tree.</li>
+<li>A trace ID is a number attached to a whole request, and a span is one part of it. The processing of one service (a server span), a call to another service (a client span), and one query each become a span. Each span records the ID of its parent span, so the call relationships can be rebuilt as a tree.</li>
 <li>Logs tell you &quot;what happened&quot;, metrics tell you &quot;how much overall&quot;, and traces tell you &quot;where and for how long for this request&quot;. If you also print the trace ID in the logs, you can find the slow span on the tracing screen and then search the logs by that ID.</li>
+<li>Spring Boot's default sampling probability (management.tracing.sampling.probability) is 0.1, so spans are exported for only about 1 in 10 requests. A request that is not sampled still gets a trace ID, which is printed in the logs and passed to the next service (the trace-flags of traceparent is 02, or 03 when sampled). This lab sets it to 1.0 so that every request is seen.</li>
 </ul>
 <h2>Code</h2>
-<pre>// build.gradle: Micrometer Tracing
+<pre>// build.gradle (Spring Boot 4.1.1; Boot manages the versions)
+implementation 'org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry'
 implementation 'io.micrometer:micrometer-tracing-bridge-otel'
+implementation 'org.springframework.boot:spring-boot-restclient'   // records RestClient calls as spans
 
-# Header added automatically when services call each other (W3C Trace Context)
+# application.yml
+management.tracing.sampling.probability: 1.0   # default 0.1 (spans are exported for only about 1 in 10 requests)
+
+// Order service: record the DB query as one span (field declarations omitted; the span name order.db.query is made up for this example)
+Observation.createNotStarted(&quot;order.db.query&quot;, observationRegistry)
+        .observe(() -&gt; jdbcTemplate.queryForObject(sql, Integer.class));
+
+# Header added automatically when services call each other (W3C Trace Context; the values are examples)
 # Format: version-trace-id-parent-id-trace-flags
-traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
-#   trace-id (4bf9…4736): the same for the whole request
-#   parent-id (00f0…02b7): the id of the sender's span; it becomes the parent of the receiver's span
+traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-03
+#   trace-id (32 hex digits): the same for the whole request
+#   parent-id (16 hex digits): the id of the sender's call span (client span); it becomes the parent of the receiver's server span
+#   trace-flags 03: sampled (01) + the trace-id was generated randomly (02)
 
-# Put the trace ID into the log pattern (taken from the MDC)
-logging.pattern.level: &quot;%5p [%X{traceId:-},%X{spanId:-}]&quot;</pre>
+# [traceId-spanId] is added to each log line automatically (taken from the MDC)
+# INFO 1 --- [order] [nio-8080-exec-3] [4bf92f3577b34da6a3ce929d0e0e4736-5b8aa5a2d2c872e8] ... : Order processing started orderId=1024</pre>
 <h2>Assumptions of this model</h2>
-<p>This is a simple structure in which four services are called in turn, and the times are example values. The trace ID, the span, and the way they are propagated in headers follow the explanations in the W3C Trace Context standard and the documentation of OpenTelemetry and Micrometer Tracing. In practice, not every request is recorded in many cases, and only a sample is collected.</p>
+<p>This is a simple structure in which three services (gateway, order, payment) and an external payment provider are called in turn. All eight combinations were actually run and compared. The three services run as Spring Boot 4.1.1 servers (Spring MVC, embedded Tomcat 11.0.24) that call each other in turn with RestClient, and when tracing is on, Micrometer Tracing 1.7.1 and the OpenTelemetry 1.62.0 bridge (micrometer-tracing-bridge-otel) are added. The gateway role is played not by Spring Cloud Gateway but by a Spring MVC server that forwards the request it receives to the order service, and the external payment provider is a separate server with no tracing library. The slow parts were made with real delays (the DB query is a SELECT SLEEP on MySQL 8.4.11, and the inside of the payment service and the external payment provider wait for that long). For each combination, five requests warmed up the servers, and the five requests sent after them all gave the same result. The times on screen are the added delays, and the response time actually measured is a little longer because of processing time (30 to 110ms on this computer). The longest span was checked with the self time of the actual spans (the span's time minus the time of its child spans). No trace collector (Zipkin and so on) was run; instead, the spans exported by the OpenTelemetry SDK were received by a SpanExporter bean and written to a file for checking. The sampling probability was set to 1.0 (the default is 0.1), and the combinations that do not pass the trace ID were run without the tracing library. The trace ID value (4bf92f35…) and the traceparent value are examples; in reality they are chosen randomly for each request. The format of traceparent follows the W3C Trace Context standard.</p>
 <p>Previous lab: <a href="../../lab/pct/">Averages and percentiles</a> · Next lab: <a href="../../lab/git/">Merge and rebase</a></p>
   </div>
 
@@ -181,6 +192,6 @@ logging.pattern.level: &quot;%5p [%X{traceId:-},%X{spanId:-}]&quot;</pre>
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=1e91a3a36c"></script>
+<script src="../../app.js?v=47b3584814"></script>
 </body>
 </html>

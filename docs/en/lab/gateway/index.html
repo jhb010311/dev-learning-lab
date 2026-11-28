@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=1e91a3a36c">
+<link rel="stylesheet" href="../../app.css?v=47b3584814">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — If an old, huge server is replaced with a newly built system all at once, you have to wait a long time until the new system is completely built, and a problem that appears on the day of the switch spreads to every feature at the same time. If an API gateway in front decides where each route's requests go, you can move features to new services one at a time, and send only the route that has a problem back to the existing server.</p>
 <p><b>Where it's used today</b> — It serves as the entrance to a system split into several services: the web and mobile apps call several services through one address, and requests without a login token are stopped before they reach the internal services. In a migration that moves an existing server to new services bit by bit, it is used to change where each route is sent. In Spring, Spring Cloud Gateway is used, and a reverse proxy such as Nginx is sometimes used to split only the paths.</p>
 <p>You put a gateway in front of an existing server (a monolith) that holds every feature in one lump, and hand requests over to new services one route at a time. The address that users see does not change.</p>
-<p>Checked against documentation and standards · The path and weight predicates of Spring Cloud Gateway</p>
+<p>Checked against real execution · Sent the 10 requests to Spring Cloud Gateway 5.0.5 (Spring Boot 4.1.1, Spring Security 7.1.1 resource server) started from the application.yml on the screen, and compared the requests and status codes that nginx 1.27.5, standing in for the servers behind it, received in all twenty-four combinations. The Weight ratio was checked by sending the same 10 requests 500 times</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>API gateway</dt>
@@ -63,7 +63,7 @@
 </ul>
 <h2>Running with the default settings</h2>
 <ol>
-<li>All of the user's requests come in through one place, the gateway. After doing the common work (token validation, logging, rate limiting), the gateway looks at the path and decides which server behind it to pass the request to. The user does not know how many servers are behind it.</li>
+<li>All of the user's requests come in through one place, the gateway. The gateway first does the common work (on this screen, token validation by Spring Security), then looks at the path and decides which server behind it to pass the request to. The user does not know how many servers are behind it.</li>
 <li>GET /orders/1: The path starts with /orders. This path is configured to be passed to the new service. → Order service (new)</li>
 <li>POST /payments: The path starts with /payments. It is not a path with its own rule, so it goes to the existing server. → Existing server (monolith)</li>
 <li>GET /members/me: The path starts with /members. It is not a path with its own rule, so it goes to the existing server. → Existing server (monolith)</li>
@@ -80,7 +80,8 @@
 <li>You do not move every feature at once; you split them off one route at a time. If something goes wrong with a new service, you can change the configuration back and send the requests to the existing server again (the data the new service has written has to be handled separately). Because the new system gradually wraps around the existing one and replaces it, this approach is called the strangler fig pattern.</li>
 </ul>
 <h2>Code</h2>
-<pre># Property names of Spring Cloud Gateway 4.3 (Spring Cloud 2025.0) and later (earlier versions use spring.cloud.gateway.routes)
+<pre># Dependencies: spring-cloud-starter-gateway-server-webflux, spring-boot-starter-security-oauth2-resource-server
+# Property names of Spring Cloud Gateway 4.3 (Spring Cloud 2025.0) and later (earlier versions use spring.cloud.gateway.routes)
 spring.cloud.gateway.server.webflux:
   routes:
         - id: order
@@ -92,9 +93,11 @@ spring.cloud.gateway.server.webflux:
           predicates:
             - Path=/**
 
-# Common filters: token validation, request logging, rate limiting</pre>
+# Token validation: the Spring Security resource server (JWT) requires a token on every request
+spring.security.oauth2.resourceserver.jwt:
+  public-key-location: classpath:token-public.pem   # public key that verifies the signature (the file name is an example)</pre>
 <h2>Assumptions of this model</h2>
-<p>This is a fixed example of 10 requests. The ratio setting is assigned in a simple way so that the difference shows within the 10 requests (for 50%, order requests alternate; for 10%, only the fifth order request goes to the new service). The configuration example follows the path and weight predicates of Spring Cloud Gateway. Separating the data and synchronizing the two systems, which are the hardest parts of moving a feature, are not covered.</p>
+<p>This is a fixed example of 10 requests. All twenty-four combinations were run and compared by starting the gateway from the application.yml on the screen as is, with Spring Boot 4.1.1, Spring Cloud Gateway 5.0.5 (Spring Cloud 2025.1.5, WebFlux and Reactor Netty), and the Spring Security 7.1.1 resource server, with the four servers behind it replaced by nginx 1.27.5 that returns the name of each server (legacy-monolith and the other server names are examples). The tokens are RS256 JWTs made for the test, and the security configuration is the default one that Spring Boot creates automatically (CSRF protection is on). The Weight predicate picks a route for each request with a random number from ThreadLocalRandom (WeightCalculatorWebFilter in Spring Cloud Gateway), so for the settings that split by ratio, the same 10 requests were sent 500 times to check that order requests go only to the two servers and that the share is close to the setting (in one run on this computer, 10.0% and 9.8% for 10%, and 49.7% and 51.6% for 50%). Other common features such as rate limiting and logging, and the hardest parts of moving a feature, separating the data and synchronizing the two systems, are not covered.</p>
 <p>Previous lab: <a href="../../lab/saga/">Saga and outbox</a> · Next lab: <a href="../../lab/cicd/">CI/CD pipelines</a></p>
   </div>
 
@@ -187,6 +190,6 @@ spring.cloud.gateway.server.webflux:
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=1e91a3a36c"></script>
+<script src="../../app.js?v=47b3584814"></script>
 </body>
 </html>

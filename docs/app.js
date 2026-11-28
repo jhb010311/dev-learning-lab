@@ -26120,9 +26120,9 @@ Lab.register({
     { t: 'Outbox 테이블 사용', q: '주문과 보낼 메시지를 Outbox 테이블에 함께 저장하고 나중에 발행하는데 서버가 죽으면', d: '주문과 "보낼 메시지"를 한 트랜잭션에 저장합니다.', v: { part: 'outbox', fail: 'stock', pub: 'outbox' } },
   ],
   code: function (c) {
-    if (c.part === 'saga') return '// 자바 코드가 아니라 단계와 보상 작업을 적은 목록\n// 각 단계는 자기 서비스의 로컬 트랜잭션으로 커밋된다\n1. 주문 서비스   주문 생성 (PENDING)      보상: 주문 취소\n2. 결제 서비스   결제 승인                보상: 결제 취소(환불)\n3. 재고 서비스   재고 차감                보상: 재고 복구\n4. 배송 서비스   배송 요청                (마지막 단계)\n\n// 단계가 실패하면 "실패" 이벤트를 발행하고,\n// 앞선 단계들이 그 이벤트를 받아 자기 보상 작업을 실행한다';
-    if (c.pub === 'outbox') return '// 필요한 부분만 남김 (필드 선언 생략, 이름은 예시로 지음)\n@Transactional\npublic void placeOrder(Order order) {\n    orderRepository.save(order);\n    outboxRepository.save(new OutboxMessage("OrderCreated", order));   // 같은 트랜잭션\n}\n\n// 별도의 릴레이가 주기적으로 실행\n@Scheduled(fixedDelay = 1000)\nvoid relay() {\n    for (OutboxMessage m : outboxRepository.findUnsent()) {\n        kafka.send(m.topic(), m.payload());\n        m.markSent();                    // 보낸 뒤 표시하고\n        outboxRepository.save(m);        // 그 표시를 저장한다\n    }\n}';
-    return c.pub === 'after' ? '// 필요한 부분만 남김 (필드 선언 생략, 이름은 예시로 지음)\n@Transactional\npublic void placeOrder(Order order) {\n    orderRepository.save(order);\n}                                        // 여기서 DB 커밋\n\n// 호출하는 쪽: 다른 빈의 메서드\npublic void order(Order order) {\n    orderService.placeOrder(order);      // 돌아오면 이미 커밋됨\n    kafka.send("orders", new OrderCreated(order));   // 커밋이 끝난 뒤 발행\n}' : '// 필요한 부분만 남김 (필드 선언 생략, 이름은 예시로 지음)\n@Transactional\npublic void placeOrder(Order order) {\n    orderRepository.save(order);\n    kafka.send("orders", new OrderCreated(order));   // 커밋 전에 발행\n}                                        // 여기서 DB 커밋';
+    if (c.part === 'saga') return '// 자바 코드가 아니라 단계와 보상 작업을 적은 목록\n// 각 단계는 자기 서비스의 로컬 트랜잭션으로 커밋된다\n1. 주문 서비스   주문 생성 (PENDING)      보상: 주문 취소\n2. 결제 서비스   결제 승인                보상: 결제 취소(환불)\n3. 재고 서비스   재고 차감                보상: 재고 복구\n4. 배송 서비스   배송 요청                (마지막 단계)\n\n// 단계가 끝나면 커밋하고 다음 단계를 부르는 이벤트를 발행한다\n// 배송 요청까지 끝나면 주문 서비스가 그 이벤트를 받아 주문을 확정한다\n// 단계가 실패하면 그 서비스가 "실패" 이벤트를 발행하고,\n// 바로 앞 단계가 그것을 받아 보상한 뒤 "보상 완료" 이벤트를 발행한다.\n// 그 이벤트를 다시 그 앞 단계가 받아 보상하므로 실행한 순서의 반대로 되돌아간다';
+    if (c.pub === 'outbox') return '// 필요한 부분만 남김 (필드 선언 생략. kafka는 스프링 카프카의 KafkaTemplate이고, 나머지 이름은 예시로 지음)\n@Transactional\npublic void placeOrder(Order order) {\n    orderRepository.save(order);\n    outboxRepository.save(new OutboxMessage("OrderCreated", order));   // 같은 트랜잭션\n}\n\n// 별도의 릴레이가 주기적으로 실행 (설정 클래스에 @EnableScheduling)\n@Scheduled(fixedDelay = 1000)\nvoid relay() {\n    // findUnsent는 리포지토리에 @Query("select m from OutboxMessage m where m.sent = false order by m.id")로 선언\n    for (OutboxMessage m : outboxRepository.findUnsent()) {\n        kafka.send(m.topic(), m.payload());\n        m.markSent();                    // 보낸 뒤 표시하고\n        outboxRepository.save(m);        // 그 표시를 저장한다\n    }\n}';
+    return c.pub === 'after' ? '// 필요한 부분만 남김 (필드 선언 생략. kafka는 스프링 카프카의 KafkaTemplate이고, 나머지 이름은 예시로 지음)\n@Transactional\npublic void placeOrder(Order order) {\n    orderRepository.save(order);\n}                                        // 여기서 DB 커밋\n\n// 호출하는 쪽: 다른 빈의 메서드\npublic void order(Order order) {\n    orderService.placeOrder(order);      // 돌아오면 이미 커밋됨\n    kafka.send("orders", new OrderCreated(order));   // 커밋이 끝난 뒤 발행\n}' : '// 필요한 부분만 남김 (필드 선언 생략. kafka는 스프링 카프카의 KafkaTemplate이고, 나머지 이름은 예시로 지음)\n@Transactional\npublic void placeOrder(Order order) {\n    orderRepository.save(order);\n    kafka.send("orders", new OrderCreated(order));   // 커밋 전에 발행\n}                                        // 여기서 DB 커밋';
   },
   label: function (c) { return c.part === 'saga' ? 'Saga · ' + { none: '실패 없음', pay: '결제에서 실패', stock: '재고에서 실패', ship: '배송에서 실패' }[c.fail] : 'Outbox · ' + { after: '커밋 후 발행', before: '발행 후 커밋', outbox: 'Outbox 테이블' }[c.pub]; },
   columns: ['최종 상태', '실행된 보상', 'DB와 메시지가 맞는가'],
@@ -26134,14 +26134,14 @@ Lab.register({
       push('사용자가 주문합니다. 네 서비스가 각자 자기 DB에 작업을 커밋하고, 끝나면 다음 서비스에 이벤트로 알립니다. 전체를 감싸는 하나의 트랜잭션은 없습니다.', '');
       var failed = -1;
       for (var i = 0; i < 4; i++) {
-        if (steps[i][0] === c.fail) { st[i] = '실패'; failed = i; push((i + 1) + '단계 ' + steps[i][1] + ': ' + steps[i][2] + '에 실패했습니다. 이 서비스의 로컬 트랜잭션은 롤백되지만, 앞 단계들은 이미 각자의 DB에 커밋된 상태입니다. DB 롤백으로는 되돌릴 수 없습니다.', 'bad'); break; }
+        if (steps[i][0] === c.fail) { st[i] = '실패'; failed = i; push((i + 1) + '단계 ' + steps[i][1] + ': ' + steps[i][2] + '에 실패했습니다. 이 서비스의 로컬 트랜잭션은 롤백되어 이 단계가 쓴 행은 남지 않고, 이 서비스가 실패 이벤트를 발행합니다. ' + (i === 1 ? '앞 단계는' : '앞 단계들은') + ' 이미 각자의 DB에 커밋된 상태라 DB 롤백으로는 되돌릴 수 없습니다.', 'bad'); break; }
         st[i] = '완료(커밋됨)'; push((i + 1) + '단계 ' + steps[i][1] + ': ' + steps[i][2] + ' 완료. ' + (i < 3 ? '자기 DB에 커밋하고 다음 단계를 위한 이벤트를 발행합니다.' : '자기 DB에 커밋합니다. 이것이 마지막 단계입니다.'), 'good');
       }
       if (failed >= 0) {
-        for (var j = failed - 1; j >= 0; j--) { st[j] = '보상 완료: ' + steps[j][3]; comp++; push('보상 ' + comp + ': ' + steps[j][1] + '가 실패 이벤트를 받아 ' + steps[j][3] + '를 실행합니다. 이미 커밋된 작업을 "취소하는 새 작업"으로 되돌리는 것입니다. 실행한 순서의 반대로 진행합니다.', ''); }
+        for (var j = failed - 1; j >= 0; j--) { st[j] = '보상 완료: ' + steps[j][3]; comp++; push('보상 ' + comp + ': ' + steps[j][1] + '가 ' + (j === failed - 1 ? steps[failed][1] + '의 실패 이벤트' : steps[j + 1][1] + '의 보상 완료 이벤트') + '를 받아 ' + steps[j][3] + '를 실행합니다. 이미 커밋된 작업을 "취소하는 새 작업"으로 되돌리는 것입니다. ' + (j > 0 ? '보상을 커밋한 뒤 보상 완료 이벤트를 발행해 바로 앞 단계에 알리므로, 보상은 실행한 순서의 반대로 이어집니다.' : '맨 앞 단계라 보상이 여기서 끝납니다.'), ''); }
         push('모든 보상이 끝났습니다. 주문은 취소 상태가 됐고 데이터는 다시 앞뒤가 맞습니다. 다만 보상이 끝나기 전까지는 "결제는 됐는데 주문은 실패"처럼 어긋난 상태가 잠시 존재했습니다.', '');
         sum.push('Saga는 긴 트랜잭션을 서비스별 로컬 트랜잭션의 연속으로 나누고, 실패하면 보상 트랜잭션으로 되돌립니다. DB의 롤백처럼 "없던 일"이 되는 것이 아니라 취소 기록이 남는 새 작업입니다. 그래서 중간 상태가 외부에 보일 수 있고(격리되지 않음), 보상 작업 자체도 실패할 수 있어 재시도와 멱등성이 필요합니다.');
-      } else { push('네 단계가 모두 성공했습니다. 주문이 확정됩니다.', 'good'); sum.push('각 단계가 커밋되는 사이에는 "결제는 됐는데 재고는 아직"인 상태가 존재합니다. 모든 단계가 끝나야 일관된 상태가 됩니다(최종 일관성).'); }
+      } else { push('네 단계가 모두 성공했습니다. 주문 서비스가 배송 요청 완료 이벤트를 받아 주문을 확정합니다.', 'good'); sum.push('각 단계가 커밋되는 사이에는 "결제는 됐는데 재고는 아직"인 상태가 존재합니다. 모든 단계가 끝나야 일관된 상태가 됩니다(최종 일관성).'); }
       return { events: ev, summary: sum, steps: steps, part: 'saga', row: [failed >= 0 ? '주문 취소' : '주문 확정', comp + '개', '-'] };
     }
     var S = { db: '없음', ob: '없음', mq: '없음', other: '대기' }, pushO = function (s, k) { ev.push({ s: s, k: k, snap: JSON.parse(JSON.stringify(S)) }); }, okAll;
@@ -26153,9 +26153,9 @@ Lab.register({
       okAll = false; sum.push('DB에는 주문이 있지만 메시지는 유실됐습니다. 커밋과 발행은 별개의 동작이라 그 사이에 실패하면 둘이 어긋납니다.');
     } else if (c.pub === 'before') {
       S.db = '주문 INSERT (커밋 전)'; pushO('주문을 저장했습니다. 아직 커밋 전입니다.', '');
-      S.mq = '"주문 생성됨" 발행됨'; S.other = '메시지를 받아 결제 진행 중'; pushO('커밋하기 전에 메시지를 먼저 발행했습니다. 다른 서비스들이 메시지를 받아 처리를 시작합니다.', '');
-      S.db = '롤백됨 (주문 없음)'; pushO('커밋하려는 순간 서버가 죽어 트랜잭션이 롤백됐습니다. 주문은 DB에 없습니다. 그런데 메시지는 이미 나갔고 되돌릴 수 없습니다. 존재하지 않는 주문에 대해 결제가 진행됩니다.', 'bad');
-      okAll = false; sum.push('메시지는 나갔는데 주문은 없습니다. 순서를 바꿔도 문제의 방향만 달라질 뿐 해결되지 않습니다.');
+      S.mq = '"주문 생성됨" 발행됨'; S.other = '메시지를 받아 결제 진행 중'; pushO('커밋하기 전에 메시지를 먼저 발행했고, 브로커가 그 메시지를 받았습니다. 다른 서비스들이 메시지를 받아 처리를 시작합니다.', '');
+      S.db = '롤백됨 (주문 없음)'; pushO('커밋하려는 순간 서버가 죽었습니다. 커넥션이 끊기자 MySQL이 커밋되지 않은 트랜잭션을 롤백해 주문은 DB에 없습니다. 그런데 메시지는 이미 브로커에 있고 되돌릴 수 없습니다. 존재하지 않는 주문에 대해 결제가 진행됩니다.', 'bad');
+      okAll = false; sum.push('메시지는 나갔는데 주문은 없습니다. 순서를 바꿔도 문제의 방향만 달라질 뿐 해결되지 않습니다.'); sum.push('KafkaTemplate.send는 메시지를 프로듀서의 버퍼에 넣고 바로 돌아오는 비동기 호출입니다. 브로커에 닿기 전에 서버가 죽으면 메시지도 함께 사라져 주문도 메시지도 남지 않지만, 브로커가 받은 뒤 커밋 전에 죽는 순간이 있는 한 이 순서는 안전하지 않습니다.');
     } else {
       S.db = '주문 저장됨 (커밋)'; S.ob = '"주문 생성됨" 1건 (미발송)'; pushO('주문과 함께 "보낼 메시지"를 같은 DB의 outbox 테이블에 저장하고, 둘을 하나의 트랜잭션으로 커밋합니다. 같은 DB이므로 둘 다 저장되거나 둘 다 저장되지 않습니다.', 'good');
       pushO('이 시점에 서버가 죽어도 괜찮습니다. 보낼 메시지가 DB에 남아 있습니다.', '');
@@ -26199,7 +26199,7 @@ Lab.register({
       P.note('DB 저장과 메시지 발행은 서로 다른 시스템이라 한 번에 묶을 수 없습니다. Outbox는 "보낼 메시지"를 주문과 같은 트랜잭션으로 DB에 적어 두고, 나중에 그것을 읽어 발행합니다.');
     }
   },
-  assume: 'Saga는 서비스들이 이벤트를 주고받으며 진행하는 방식(코레오그래피)으로 그렸습니다. 중앙의 조정자가 각 단계를 지시하는 방식(오케스트레이션)도 있으며 보상의 원리는 같습니다. 보상 작업은 항상 성공한다고 단순화했습니다. Outbox 예에서는 서버가 죽는 시점을 가장 문제가 되는 순간으로 고정했습니다. 패턴의 정의는 마이크로서비스 패턴 문헌(microservices.io)의 설명을 따랐습니다.',
+  assume: 'Saga는 서비스들이 이벤트를 주고받으며 진행하는 방식(코레오그래피)으로 그렸습니다. 중앙의 조정자가 각 단계를 지시하는 방식(오케스트레이션)도 있으며 보상의 원리는 같습니다. 보상 작업은 항상 성공한다고 단순화했습니다. 패턴의 정의는 마이크로서비스 패턴 문헌(microservices.io)의 설명을 따랐습니다. 결과는 실제로 실행해 확인했습니다. Saga는 네 서비스를 따로 띄운 스프링 부트 4.1.1 프로세스로 만들고, MySQL 8.4.11에 서비스마다 데이터베이스를 따로 두고, Kafka 4.1.1과 spring-kafka 4.1.1로 이벤트를 주고받게 해 네 경우를 실행했습니다. 실패는 잔액 부족, 재고 0, 배송하지 않는 지역으로 만들었고, 실패한 단계가 쓴 행이 롤백돼 남지 않는 것과 보상이 실행한 순서의 반대로 커밋되는 것을 각 DB의 행과 시각으로 확인했습니다. Outbox는 화면의 코드(JPA 리포지토리, @Transactional, KafkaTemplate, @Scheduled 릴레이)를 그대로 실행하고, 정해 둔 지점에서 Runtime.halt로 프로세스를 끝내 서버가 죽는 상황을 만든 뒤 다시 띄워 확인했습니다. 죽는 시점은 가장 문제가 되는 순간으로 고정했습니다. 발행 후 커밋하는 경우에는 KafkaTemplate.send가 비동기이므로 flush()로 브로커가 메시지를 받을 때까지 기다린 뒤 죽였습니다. 기다리지 않고 send 직후에 죽이면 3번 모두 메시지가 브로커에 닿지 않아 주문도 메시지도 남지 않았습니다. 릴레이가 메시지를 보낸 뒤 표시를 저장하기 전에 죽으면, 다시 떴을 때 같은 메시지가 한 번 더 나가 다른 서비스가 두 번 받는 것도 실행으로 확인했습니다.',
 });
 
 Lab.register({
@@ -27237,48 +27237,54 @@ Lab.register({
     { t: '결제 서비스 내부가 느릴 때', q: '느린 구간을 결제 서비스 내부 처리로 바꾸면', d: '결제 서비스의 시간에서 외부 호출 시간을 뺀 부분이 깁니다.', v: { slow: 'pay', prop: true } },
   ],
   code: function (c) {
-    return c.prop ? '// build.gradle: Micrometer Tracing\nimplementation \'io.micrometer:micrometer-tracing-bridge-otel\'\n\n# 서비스끼리 호출할 때 자동으로 붙는 헤더 (W3C Trace Context)\n# 형식: 버전-trace-id-parent-id-trace-flags\ntraceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\n#   trace-id (4bf9…4736): 요청 전체에서 같음\n#   parent-id (00f0…02b7): 이 요청을 보낸 쪽 스팬의 id. 받는 쪽 스팬의 부모가 됨\n\n# 로그 패턴에 추적 번호를 넣는다 (MDC에서 꺼냄)\nlogging.pattern.level: "%5p [%X{traceId:-},%X{spanId:-}]"' : '// 추적 설정 없음\n// 각 서비스는 자기 로그만 남긴다\n\nlog.info("주문 처리 시작 orderId={}", orderId);';
+    return c.prop ? '// build.gradle (스프링 부트 4.1.1. 버전은 부트가 정함)\nimplementation \'org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry\'\nimplementation \'io.micrometer:micrometer-tracing-bridge-otel\'\nimplementation \'org.springframework.boot:spring-boot-restclient\'   // RestClient 호출을 스팬으로 남김\n\n# application.yml\nmanagement.tracing.sampling.probability: 1.0   # 기본값 0.1 (요청 10개 중 1개 꼴로만 스팬을 내보냄)\n\n// 주문 서비스: DB 조회를 스팬 하나로 남긴다 (필드 선언 생략, 스팬 이름 order.db.query는 예시로 지음)\nObservation.createNotStarted("order.db.query", observationRegistry)\n        .observe(() -> jdbcTemplate.queryForObject(sql, Integer.class));\n\n# 서비스끼리 호출할 때 자동으로 붙는 헤더 (W3C Trace Context, 값은 예시)\n# 형식: 버전-trace-id-parent-id-trace-flags\ntraceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-03\n#   trace-id (32자리): 요청 전체에서 같음\n#   parent-id (16자리): 보낸 쪽 호출 구간(클라이언트 스팬)의 id. 받는 쪽 서버 스팬의 부모가 됨\n#   trace-flags 03: 표본으로 뽑힘(01) + trace-id를 무작위로 만듦(02)\n\n# 로그 줄에는 [traceId-spanId]가 자동으로 붙는다 (MDC에서 꺼냄)\n# INFO 1 --- [order] [nio-8080-exec-3] [4bf92f3577b34da6a3ce929d0e0e4736-5b8aa5a2d2c872e8] ... : 주문 처리 시작 orderId=1024' : '// 추적 설정 없음 (추적 라이브러리를 넣지 않음)\n// 각 서비스는 자기 로그만 남긴다\nlog.info("주문 처리 시작 orderId={}", orderId);\n\n# 로그 줄: INFO 1 --- [order] [nio-8080-exec-3] ... : 주문 처리 시작 orderId=1024';
   },
   label: function (c) { return '느린 구간: ' + { none: '없음', db: '주문 DB', pay: '결제 서비스 내부', pg: '외부 결제사' }[c.slow] + (c.prop ? '' : ' · 추적 번호 없음'); },
   columns: ['전체 응답 시간', '가장 오래 걸린 구간', '원인을 찾는 방법'],
   simulate: function (c) {
     var d = { gw: 5, order: 20, db: c.slow === 'db' ? 1800 : 30, pay: c.slow === 'pay' ? 1500 : 40, pg: c.slow === 'pg' ? 2000 : 150 }, ev = [], sum = [];
     var payTotal = d.pay + d.pg, orderTotal = d.order + d.db + payTotal, total = d.gw + orderTotal;
-    var spans = [['게이트웨이', 0, total, d.gw], ['주문 서비스', d.gw, orderTotal, d.order], ['주문 DB 조회', d.gw + 10, d.db, d.db], ['결제 서비스', d.gw + d.order + d.db, payTotal, d.pay], ['외부 결제사 API', d.gw + d.order + d.db + d.pay, d.pg, d.pg]];
+    var spans = [['게이트웨이', 0, total, d.gw], ['게이트웨이 → 주문 호출', d.gw, orderTotal, 0], ['주문 서비스', d.gw, orderTotal, d.order], ['주문 DB 조회', d.gw + 10, d.db, d.db], ['주문 → 결제 호출', d.gw + d.order + d.db, payTotal, 0], ['결제 서비스', d.gw + d.order + d.db, payTotal, d.pay], ['외부 결제사 API 호출', d.gw + d.order + d.db + d.pay, d.pg, d.pg]];
     var own = spans.map(function (s) { return s[3]; }), mi = own.indexOf(Math.max.apply(null, own)), TID = '4bf92f35';
-    var ids = c.prop ? [TID, TID, TID, TID, TID] : ['-', '-', '-', '-', '-'];
+    var ids = c.prop ? [TID + '…', TID + '…', TID + '…', TID + '…', TID + '…'] : ['(없음)', '(없음)', '(없음)', '(없음)', '(없음)'];
     var logs = [['게이트웨이', 'POST /orders 수신'], ['주문 서비스', '주문 처리 시작 orderId=1024'], ['주문 서비스', '주문 조회 쿼리 실행'], ['결제 서비스', '결제 요청 amount=30000'], ['결제 서비스', '외부 결제사 호출']];
     function push(s, k, n) { ev.push({ s: s, k: k, snap: { n: n } }); }
-    push(c.prop ? '요청이 게이트웨이에 도착합니다. 추적 번호가 없는 요청이므로 새 Trace ID(' + TID + '…)를 만듭니다. 이 요청이 끝날 때까지 이 번호가 따라다닙니다. 게이트웨이의 처리 구간이 첫 번째 스팬입니다.' : '요청이 게이트웨이에 도착합니다. 게이트웨이는 자기 로그를 남기고 주문 서비스를 호출합니다.', '', 1);
-    push(c.prop ? '게이트웨이가 주문 서비스를 호출할 때 HTTP 헤더에 Trace ID와 자기 스팬 ID를 실어 보냅니다. 주문 서비스는 같은 Trace ID를 이어받고, 자신의 구간을 새 스팬으로 기록합니다(부모는 게이트웨이의 스팬).' : '주문 서비스가 요청을 받아 처리합니다. 누가 보낸 어떤 요청의 일부인지는 알지 못합니다.', '', 2);
-    push('주문 서비스가 DB를 조회합니다(' + d.db + 'ms).' + (c.prop ? ' 이 쿼리도 하나의 스팬으로 기록됩니다.' : ''), d.db > 500 ? 'bad' : '', 3);
-    push('주문 서비스가 결제 서비스를 호출합니다.' + (c.prop ? ' 이번에도 헤더로 Trace ID가 전달됩니다. 로그를 남길 때마다 MDC에 들어 있는 Trace ID가 자동으로 함께 찍힙니다.' : ' 결제 서비스의 로그에는 주문 서비스와 이어 줄 단서가 없습니다.'), '', 4);
-    push('결제 서비스가 외부 결제사 API를 호출합니다(' + d.pg + 'ms). ' + (c.prop ? '응답이 돌아오면 거꾸로 외부 결제사 API, 결제 서비스, 주문 서비스, 게이트웨이 순으로 스팬이 닫힙니다.' : '응답이 거꾸로 결제 서비스, 주문 서비스, 게이트웨이 순으로 돌아갑니다.') + ' 전체 ' + total + 'ms.', d.pg > 500 ? 'bad' : '', 5);
-    if (c.prop) push('추적 시스템(Zipkin, Tempo 등)에서 Trace ID 하나로 조회하면 다섯 구간이 시간 축 위에 계단 모양으로 그려집니다. ' + (c.slow === 'none' ? '모든 구간이 짧습니다.' : '안쪽 호출을 뺀 자체 시간이 가장 긴 구간은 "' + spans[mi][0] + '"입니다. 어디가 느린지 바로 보입니다.'), 'good', 6);
-    else push('로그는 세 서비스에 각각 남아 있습니다. 같은 시각에 수백 건의 요청이 섞여 있어서, 이 요청의 로그가 어느 것인지 시각과 주문 번호로 짐작해 맞춰 봐야 합니다. 구간별 소요 시간도 직접 계산해야 합니다.', 'bad', 6);
-    sum.push(c.prop ? 'Trace ID는 요청 하나 전체에 붙는 번호이고, 스팬은 그 안의 한 구간(서비스 하나의 처리, 쿼리 하나, 외부 호출 하나)입니다. 스팬마다 부모 스팬을 기록하므로 호출 관계가 트리로 복원됩니다.' : '서비스가 나뉘면 요청 하나의 흔적도 여러 곳에 흩어집니다. 공통 번호를 헤더로 전달하고 모든 로그에 찍는 것이 분산 추적의 출발점입니다.');
+    push(c.prop ? '요청이 게이트웨이에 도착합니다: 들어온 요청에 추적 헤더가 없으므로 새 Trace ID를 만듭니다(예: ' + TID + '…. 32자리 16진수이고 요청마다 무작위로 정해집니다). 이 요청이 끝날 때까지 이 번호가 따라다니고, 게이트웨이가 요청을 처리하는 구간이 첫 번째 스팬(서버 스팬)입니다.' : '요청이 게이트웨이에 도착합니다: 게이트웨이는 자기 로그를 남기고 주문 서비스를 호출합니다.', '', 1);
+    push(c.prop ? '게이트웨이가 주문 서비스를 호출합니다: 이 호출이 게이트웨이 쪽의 스팬(클라이언트 스팬) 하나가 되고, HTTP 헤더 traceparent에 Trace ID와 이 클라이언트 스팬의 ID를 실어 보냅니다. 주문 서비스는 같은 Trace ID를 이어받아 자기 처리 구간을 새 서버 스팬으로 기록하며, 그 부모는 게이트웨이의 클라이언트 스팬입니다.' : '주문 서비스가 요청을 받아 처리합니다: 누가 보낸 어떤 요청의 일부인지는 알지 못합니다.', '', 2);
+    push('주문 서비스가 DB를 조회합니다(넣은 지연 ' + d.db + 'ms).' + (c.prop ? ' 이 쿼리는 Observation API로 감싸 두었으므로 스팬 하나로 기록됩니다. 스프링 부트는 JDBC 쿼리를 스스로 스팬으로 만들지 않습니다.' : ''), d.db > 500 ? 'bad' : '', 3);
+    push('주문 서비스가 결제 서비스를 호출합니다:' + (c.prop ? ' 이번에도 호출 구간이 클라이언트 스팬으로 남고, traceparent 헤더로 Trace ID가 전달됩니다. 로그를 남길 때마다 MDC에 들어 있는 Trace ID와 스팬 ID가 로그 줄에 자동으로 함께 찍힙니다.' : ' 결제 서비스의 로그에는 주문 서비스와 이어 줄 단서가 없습니다.'), '', 4);
+    push('결제 서비스가 외부 결제사 API를 호출합니다(넣은 지연 ' + d.pg + 'ms). ' + (c.prop ? '외부 결제사로 가는 요청에도 traceparent 헤더가 붙지만, 외부 결제사는 추적 기록을 남기지 않으므로 이 구간은 결제 서비스가 잰 클라이언트 스팬 하나로만 보입니다. 응답이 돌아오면서 안쪽 스팬부터 차례로 닫힙니다.' : '응답이 거꾸로 결제 서비스, 주문 서비스, 게이트웨이 순으로 돌아갑니다.') + ' 넣은 지연의 합은 ' + total + 'ms이고, 실제 응답 시간은 처리 시간만큼 조금 더 깁니다.', d.pg > 500 ? 'bad' : '', 5);
+    if (c.prop) push('추적 시스템(Zipkin, Tempo 등)에서 Trace ID 하나로 조회합니다: 세 서비스가 남긴 스팬 일곱 개가 부모 관계를 따라 시간 축 위에 계단 모양으로 그려집니다. ' + (c.slow === 'none' ? '크게 느린 구간은 없고, 안쪽 호출을 뺀 자체 시간이 가장 긴 것은 "' + spans[mi][0] + '"입니다.' : '안쪽 호출을 뺀 자체 시간이 가장 긴 구간은 "' + spans[mi][0] + '"입니다. 어디가 느린지 바로 보입니다.'), 'good', 6);
+    else push('로그는 세 서비스에 각각 남아 있지만 추적 번호가 없습니다: 같은 시각에 수백 건의 요청이 섞여 있으면 이 요청의 로그가 어느 것인지 시각과 주문 번호로 짐작해 맞춰 봐야 합니다. 구간마다 걸린 시간도 기록되지 않습니다.', 'bad', 6);
+    sum.push(c.prop ? 'Trace ID는 요청 하나 전체에 붙는 번호이고, 스팬은 그 안의 한 구간입니다. 서비스 하나의 처리(서버 스팬), 다른 서비스를 부르는 호출(클라이언트 스팬), 쿼리 하나가 각각 스팬이 됩니다. 스팬마다 부모 스팬의 ID를 기록하므로 호출 관계가 트리로 복원됩니다.' : '서비스가 나뉘면 요청 하나의 흔적도 여러 곳에 흩어집니다. 공통 번호를 헤더로 전달하고 모든 로그에 찍는 것이 분산 추적의 출발점입니다.');
     sum.push('로그는 "무슨 일이 있었나", 지표는 "전체적으로 얼마나", 추적은 "이 요청이 어디서 얼마나"를 알려 줍니다. 로그에도 Trace ID를 찍어 두면 추적 화면에서 느린 구간을 찾은 뒤 그 번호로 로그를 검색할 수 있습니다.');
-    return { events: ev, summary: sum, spans: spans, total: total, ids: ids, logs: logs, mi: mi, row: [total + 'ms', spans[mi][0] + ' (' + own[mi] + 'ms)', c.prop ? 'Trace ID 하나로 조회' : '서비스별 로그를 시각으로 맞춰 봄'] };
+    if (c.prop) sum.push('스프링 부트의 기본 표본 비율(management.tracing.sampling.probability)은 0.1이라 요청 10개 가운데 1개 꼴로만 스팬을 내보냅니다. 표본으로 뽑히지 않은 요청도 Trace ID는 만들어져 로그에 찍히고 다음 서비스로 전달됩니다(traceparent의 trace-flags가 02, 뽑히면 03). 이 실습은 모든 요청을 보도록 1.0으로 두었습니다.');
+    return { events: ev, summary: sum, spans: spans, total: total, ids: ids, logs: logs, mi: mi, row: [total + 'ms 남짓 (넣은 지연의 합)', c.prop ? spans[mi][0] + ' (넣은 지연 ' + own[mi] + 'ms)' : '구간 기록 없음 (로그 시각으로 짐작)', c.prop ? 'Trace ID 하나로 조회' : '서비스별 로그를 시각으로 맞춰 봄'] };
   },
   render: function (v, sim, t, H, shown) {
     var c = sim.c, last = shown[shown.length - 1], n = last ? last.snap.n : 0;
     H.table(v, ['서비스', '로그의 추적 번호', '로그 내용'], sim.logs.slice(0, Math.min(n, 5)).map(function (l, i) { return { cells: [l[0], { v: sim.ids[i], cls: c.prop ? 'good' : 'bad' }, l[1]] }; }), '각 서비스에 남은 로그');  },
-  // 그림: 요청 하나가 거친 구간을 시간 순서의 막대로 그린다. 막대의 길이가 그 구간이 차지한 시간이다.
+  // 그림: 요청 하나가 거친 구간(스팬 일곱 개)을 시간 순서의 막대로 그린다. 막대의 길이가 그 구간이 차지한 시간이다.
   draw: function (P, sim, shown) {
     var c = sim.c, last = shown[shown.length - 1], n = last ? last.snap.n : 0, total = sim.spans[0][2], sps = sim.spans;
-    // 구간(스팬)이 닫히는 단계: DB 조회는 3단계, 나머지는 응답이 돌아오는 5단계. 닫히기 전에는 지금까지 흐른 시간만큼 점선 막대로 그린다
-    var ends = [5, 5, 3, 5, 5], now = [0, sps[0][3], sps[2][1], sps[2][1] + sps[2][2], sps[3][1], total][Math.min(n, 5)];
-    P.size(680, 260);
-    P.region('tr', 16, 16, 648, 228, c.prop ? '추적 화면: 같은 Trace ID로 묶인 구간들' : '서비스마다 추적 번호가 달라(또는 없어) 이을 수 없음');
-    sim.spans.forEach(function (sp, i) {
-      var y = 50 + i * 36, on = i < n, closed = n >= ends[i], slow = n >= 6 && i === sim.mi && c.slow !== 'none';
-      P.text('nm' + i, 28, y + 17, sp[0], { cls: on ? '' : 'mut' });
-      if (c.prop) { if (on) P.box('bar' + i, 170 + 480 * sp[1] / total, y, Math.max(4, 480 * (closed ? sp[2] : now - sp[1]) / total), 24, { cls: slow ? 'bad' : closed ? 'wait' : 'ghost' }); P.text('ms' + i, 652, y + 17, on ? (closed ? sp[2] + 'ms (자체 ' + sp[3] + 'ms)' : '진행 중') : '', { anchor: 'end', cls: slow ? 'bad' : 'mut' }); }
-      else if (on) P.box('id' + i, 170, y, 240, 24, { cls: 'bad', sub: '추적 번호 ' + sim.ids[i], mono: true, center: true });
+    // 스팬이 보이기 시작하는 단계와 닫히는 단계: DB 조회는 3단계에 닫히고, 나머지는 응답이 돌아오는 5단계에 닫힌다. 닫히기 전에는 지금까지 흐른 시간만큼 점선 막대로 그린다
+    var opens = [1, 2, 2, 3, 4, 4, 5], ends = [5, 5, 5, 3, 5, 5, 5], now = [0, sps[1][1], sps[3][1], sps[3][1] + sps[3][2], sps[5][1], total][Math.min(n, 5)];
+    P.size(680, 300);
+    P.region('tr', 16, 16, 648, 268, c.prop ? '추적 화면: 같은 Trace ID로 묶인 스팬들' : '로그에 추적 번호가 없어 이을 수 없음');
+    if (c.prop) sps.forEach(function (sp, i) {
+      var y = 46 + i * 32, on = n >= opens[i], closed = n >= ends[i], slow = n >= 6 && i === sim.mi && c.slow !== 'none';
+      P.text('nm' + i, 28, y + 15, sp[0], { cls: on ? '' : 'mut' });
+      if (on) P.box('bar' + i, 200 + 450 * sp[1] / total, y, Math.max(4, 450 * (closed ? sp[2] : now - sp[1]) / total), 22, { cls: slow ? 'bad' : closed ? 'wait' : 'ghost' });
+      P.text('ms' + i, 652, y + 15, on ? (closed ? sp[2] + 'ms' + (sp[3] ? ' (자체 ' + sp[3] + 'ms)' : '') : '진행 중') : '', { anchor: 'end', cls: slow ? 'bad' : 'mut' });
     });
-    P.note(c.prop ? '막대의 위치가 시작 시각, 길이가 걸린 시간입니다. 안쪽 구간은 바깥 구간의 시간에 포함됩니다. 점선 막대는 아직 끝나지 않은 구간이고, 걸린 시간은 구간이 끝나야 정해집니다. 빨간 막대가 실제로 시간을 쓴 구간이며, "자체" 시간이 큰 곳이 원인입니다.' : '추적 번호가 없어서 이 로그들이 같은 요청의 것인지 알 수 없습니다. 구간을 한 줄로 이어 볼 수 없으므로 어디가 느린지도 찾기 어렵습니다.');
+    else sim.logs.forEach(function (l, i) {
+      var y = 50 + i * 44, on = i < n;
+      P.text('nm' + i, 28, y + 17, l[0], { cls: on ? '' : 'mut' });
+      if (on) P.box('id' + i, 200, y, 260, 24, { cls: 'bad', sub: '추적 번호 ' + sim.ids[i], mono: true, center: true });
+    });
+    P.note(c.prop ? '막대의 위치가 시작 시각, 길이가 걸린 시간입니다. 시간은 넣은 지연으로 계산한 값이고, 실제로 잰 스팬은 처리 시간만큼 조금씩 깁니다. 안쪽 구간은 바깥 구간의 시간에 포함됩니다. 점선 막대는 아직 끝나지 않은 구간이고, 걸린 시간은 구간이 끝나야 정해집니다. 빨간 막대가 실제로 시간을 쓴 구간이며, "자체" 시간이 큰 곳이 원인입니다. 호출 구간(클라이언트 스팬)의 자체 시간은 네트워크를 오간 몇 ms뿐입니다.' : '추적 번호가 없어서 이 로그들이 같은 요청의 것인지 알 수 없습니다. 구간별 시간 기록도 없으므로 어디가 느린지 찾기 어렵습니다.');
   },
-  assume: '서비스 네 개를 차례로 호출하는 단순한 구조이고 시간은 예시 값입니다. Trace ID와 스팬, 헤더로 전파하는 방식은 W3C Trace Context 표준과 OpenTelemetry, Micrometer Tracing 문서의 설명을 따랐습니다. 실제로는 모든 요청을 기록하지 않고 일부만 표본으로 수집하는 경우가 많습니다.',
+  assume: '서비스 세 개(게이트웨이, 주문, 결제)와 외부 결제사를 차례로 부르는 단순한 구조입니다. 여덟 가지 조합을 모두 실제로 실행해 대조했습니다. 세 서비스는 스프링 부트 4.1.1 서버(스프링 MVC, 내장 톰캣 11.0.24)로 띄워 RestClient로 차례로 부르고, 추적을 켤 때는 Micrometer Tracing 1.7.1과 OpenTelemetry 1.62.0 브리지(micrometer-tracing-bridge-otel)를 넣었습니다. 게이트웨이 역할은 Spring Cloud Gateway가 아니라 받은 요청을 주문 서비스로 넘기는 스프링 MVC 서버로 대신했고, 외부 결제사는 추적 라이브러리가 없는 별도 서버입니다. 느린 구간은 실제 지연으로 만들었습니다(DB 조회는 MySQL 8.4.11의 SELECT SLEEP, 결제 서비스 내부와 외부 결제사는 그만큼 기다림). 조합마다 요청 다섯 개로 서버를 데운 뒤 이어서 보낸 요청 다섯 개가 모두 같은 결과를 냈습니다. 화면의 시간은 넣은 지연 값이고, 실제로 잰 응답 시간은 처리 시간만큼 조금 더 깁니다(이 컴퓨터에서 30~110ms). 가장 오래 걸린 구간은 실제 스팬의 자체 시간(스팬 시간에서 자식 스팬 시간을 뺀 값)으로 확인했습니다. 추적 수집기(Zipkin 등)는 띄우지 않고, OpenTelemetry SDK가 내보내는 스팬을 SpanExporter 빈으로 받아 파일에 적어 확인했습니다. 표본 비율은 1.0으로 두었고(기본값 0.1), 추적 번호를 전달하지 않는 조합은 추적 라이브러리 없이 띄웠습니다. Trace ID 값(4bf92f35…)과 traceparent의 값은 예시이며, 실제로는 요청마다 무작위로 정해집니다. traceparent의 형식은 W3C Trace Context 표준을 따릅니다.',
 });
 
 Lab.register({
@@ -27774,49 +27780,53 @@ Lab.register({
     if (+c.stage >= 2) r.push('        - id: payment\n          uri: http://payment-service\n          predicates:\n            - Path=/payments/**');
     if (+c.stage >= 3) r.push('        - id: member\n          uri: http://member-service\n          predicates:\n            - Path=/members/**');
     if (+c.stage < 3) r.push('        - id: legacy                   # ' + (c.stage === '0' ? '전부 기존 서버로' : '나머지는 전부 기존 서버로') + '\n          uri: http://legacy-monolith\n          predicates:\n            - Path=/**');
-    return '# Spring Cloud Gateway 4.3(Spring Cloud 2025.0) 이후의 속성 이름 (그 전 버전은 spring.cloud.gateway.routes)\nspring.cloud.gateway.server.webflux:\n  routes:\n' + r.join('\n') + '\n\n# 공통 필터: 토큰 검증, 요청 로그, 요청 수 제한';
+    return '# 의존성: spring-cloud-starter-gateway-server-webflux, spring-boot-starter-security-oauth2-resource-server\n# Spring Cloud Gateway 4.3(Spring Cloud 2025.0) 이후의 속성 이름 (그 전 버전은 spring.cloud.gateway.routes)\nspring.cloud.gateway.server.webflux:\n  routes:\n' + r.join('\n') + '\n\n# 토큰 검증: 스프링 시큐리티의 리소스 서버(JWT)가 모든 요청에 토큰을 요구한다\nspring.security.oauth2.resourceserver.jwt:\n  public-key-location: classpath:token-public.pem   # 서명을 확인할 공개 키 (파일 이름은 예시)';
   },
   label: function (c) { return ['전환 전', '주문만 이전' + (c.ratio !== '100' ? ' (' + c.ratio + '%)' : ''), '주문·결제 이전', '전부 이전'][+c.stage] + (c.auth ? ' · 토큰 없는 요청 포함' : ''); },
   columns: ['기존 서버로 간 요청', '새 서비스로 간 요청', '게이트웨이에서 거절', '기존 서버 종료 가능'],
   simulate: function (c) {
-    var st = +c.stage, ratio = +c.ratio, ev = [], rows = [], sum = [], old = 0, neu = 0, rej = 0;
+    var st = +c.stage, ratio = +c.ratio, ev = [], rows = [], sum = [], old = 0, neu = 0, rej = 0, rnd = 0;
     var reqs = [['GET /orders/1', 'orders'], ['POST /payments', 'payments'], ['GET /members/me', 'members'], ['POST /orders', 'orders'], ['GET /orders/2', 'orders'], ['GET /members/7', 'members'], ['POST /orders', 'orders'], ['GET /payments/9', 'payments'], ['GET /orders/3', 'orders'], ['GET /orders/4', 'orders']];
-    function push(s, k) { ev.push({ s: s, k: k, snap: { rows: rows.slice(), old: old, neu: neu, rej: rej } }); }
-    push('사용자의 모든 요청은 게이트웨이 한 곳으로 들어옵니다. 게이트웨이는 공통 작업(토큰 검증, 로그, 요청 수 제한)을 처리한 뒤, 경로를 보고 뒤쪽의 어느 서버로 넘길지 정합니다. 사용자는 뒤에 서버가 몇 개 있는지 알지 못합니다.', '');
-    var orderSeen = 0;
+    function push(s, k) { ev.push({ s: s, k: k, snap: { rows: rows.slice(), old: old, neu: neu, rej: rej, rnd: rnd } }); }
+    push('사용자의 모든 요청은 게이트웨이 한 곳으로 들어옵니다. 게이트웨이는 공통 작업(이 화면에서는 스프링 시큐리티의 토큰 검증)을 먼저 처리한 뒤, 경로를 보고 뒤쪽의 어느 서버로 넘길지 정합니다. 사용자는 뒤에 서버가 몇 개 있는지 알지 못합니다.', '');
     reqs.forEach(function (r, i) {
-      var noAuth = c.auth && (i === 2 || i === 6), to, why;
-      if (noAuth) { rej++; rows.push({ cells: [r[0], '(토큰 없음)', { v: '게이트웨이가 401로 거절', cls: 'bad' }] }); push(r[0] + ': 토큰이 없습니다. 게이트웨이가 뒤로 넘기지 않고 바로 401로 응답합니다. 뒤쪽 서비스들은 토큰 없는 요청을 직접 걸러 내는 코드를 중복해서 가질 필요가 줄어듭니다.', 'bad'); return; }
+      var noAuth = c.auth && (i === 2 || i === 6), to;
+      if (noAuth && i === 2) { rej++; rows.push({ cells: [r[0], '(토큰 없음)', { v: '게이트웨이가 401로 거절', cls: 'bad' }] }); push(r[0] + ': 토큰이 없습니다. 스프링 시큐리티가 요청을 뒤로 넘기지 않고 바로 401(WWW-Authenticate: Bearer)로 응답합니다. 뒤쪽 서비스들은 토큰 없는 요청을 직접 걸러 내는 코드를 중복해서 가질 필요가 줄어듭니다.', 'bad'); return; }
+      if (noAuth) { rej++; rows.push({ cells: [r[0], '(토큰 없음)', { v: '게이트웨이가 403으로 거절', cls: 'bad' }] }); push(r[0] + ': 토큰이 없습니다. 이번에는 401이 아니라 403으로 거절됩니다. 스프링 시큐리티는 POST처럼 데이터를 바꾸는 요청에 CSRF 검사를 먼저 하고, Bearer 토큰이 붙은 요청만 그 검사에서 빼 주기 때문입니다. 어느 쪽이든 뒤쪽 서버까지 가지 않습니다.', 'bad'); return; }
       var moved = (r[1] === 'orders' && st >= 1) || (r[1] === 'payments' && st >= 2) || (r[1] === 'members' && st >= 3);
-      if (moved && r[1] === 'orders' && st === 1 && ratio < 100) { orderSeen++; moved = ratio === 50 ? orderSeen % 2 === 0 : orderSeen === 5; why = moved ? ' 비율 설정에 따라 이 요청은 새 서비스로 갑니다.' : ' 비율 설정에 따라 이 요청은 아직 기존 서버로 갑니다.'; }
+      if (moved && r[1] === 'orders' && st === 1 && ratio < 100) {
+        rnd++; rows.push({ cells: [r[0], '/orders/** (order 또는 order-legacy)', { v: '주문 서비스 (새) 또는 기존 서버', cls: 'wait' }] });
+        push(r[0] + ': 경로가 /orders로 시작합니다. ' + (rnd === 1 ? 'order와 order-legacy 두 경로가 같은 Weight 그룹(order-group)에 있어, 게이트웨이가 요청마다 0 이상 1 미만의 난수를 하나 뽑아 ' + ratio + '% 구간에 들면 order(새 서비스), 나머지 구간이면 order-legacy(기존 서버)로 보냅니다. 이 요청이 어느 쪽으로 갈지는 실행할 때마다 다릅니다.' : '이 요청도 난수를 새로 뽑아 ' + ratio + '% 확률로 새 서비스로 갑니다. 같은 사용자의 요청이라도 앞 요청과 다른 서버로 갈 수 있습니다.'), '');
+        return;
+      }
       to = moved ? { orders: '주문 서비스 (새)', payments: '결제 서비스 (새)', members: '회원 서비스 (새)' }[r[1]] : '기존 서버 (모놀리스)';
       if (moved) neu++; else old++;
-      rows.push({ cells: [r[0], moved ? '/' + r[1] + '/**' : r[1] === 'orders' && st === 1 && ratio < 100 ? '/orders/** (order-legacy)' : '/**', { v: to, cls: moved ? 'good' : '' }] });
-      push(r[0] + ': 경로가 /' + r[1] + '로 시작합니다. ' + (why || (moved ? '이 경로는 새 서비스로 넘기도록 설정돼 있습니다.' : '따로 지정된 경로가 아니므로 기존 서버로 갑니다.')) + ' → ' + to, moved ? 'good' : '');
+      rows.push({ cells: [r[0], moved ? '/' + r[1] + '/**' : '/**', { v: to, cls: moved ? 'good' : '' }] });
+      push(r[0] + ': 경로가 /' + r[1] + '로 시작합니다. ' + (moved ? '이 경로는 새 서비스로 넘기도록 설정돼 있습니다.' : '따로 지정된 경로가 아니므로 기존 서버로 갑니다.') + ' → ' + to, moved ? 'good' : '');
     });
     if (st === 0) sum.push('아직 아무것도 옮기지 않았습니다. 게이트웨이를 먼저 세워 두는 것이 전환의 첫 단계입니다. 이후에는 설정만 바꿔 경로를 하나씩 넘길 수 있습니다.');
     if (st === 1 || st === 2) sum.push('기능을 한 번에 다 옮기지 않고 경로 단위로 떼어 냅니다. 새 서비스에 문제가 생기면 설정을 되돌려 요청을 다시 기존 서버로 보낼 수 있습니다(새 서비스가 쓴 데이터는 따로 챙겨야 합니다). 기존 시스템을 조금씩 감싸며 대체해 간다고 해서 Strangler Fig(교살자 무화과) 패턴이라고 부릅니다.');
-    if (st === 1 && ratio < 100) sum.push('경로를 넘길 때도 일부 비율만 먼저 보내 실제 요청으로 검증합니다. 이때 같은 데이터를 두 서버가 함께 다루므로 DB를 어떻게 나눌지가 가장 어려운 문제입니다.');
+    if (rnd) sum.push('경로를 넘길 때도 일부 비율만 먼저 보내 실제 요청으로 검증합니다. Weight 조건은 요청마다 난수를 뽑아 고르므로, 주문 요청 ' + rnd + '건 가운데 몇 건이 새 서비스로 갈지는 정해져 있지 않고 요청이 많을수록 비율이 설정에 가까워집니다. 같은 사용자의 요청도 매번 따로 뽑아 두 서버를 오가므로 두 서버가 같은 데이터를 함께 다루게 되고, 그래서 DB를 어떻게 나눌지가 가장 어려운 문제입니다.');
     if (st === 3) sum.push('기존 서버로 가는 요청이 0건이 됐습니다. 이제 기존 서버를 내릴 수 있습니다.');
-    if (c.auth) sum.push('게이트웨이가 인증, 로그, 요청 수 제한 같은 공통 관심사를 입구에서 처리합니다. 대신 게이트웨이가 죽으면 전체가 멈추므로 여러 대로 띄우고, 업무 로직은 넣지 않습니다.');
-    return { events: ev, summary: sum, row: [old + '건', neu + '건', rej + '건', old === 0 ? '예' : '아니오'] };
+    if (c.auth) sum.push('토큰 없는 GET 요청은 401, 토큰 없는 POST 요청은 CSRF 검사에 먼저 걸려 403으로 거절되고, 어느 쪽도 뒤쪽 서버에는 닿지 않습니다. 게이트웨이가 인증 같은 공통 관심사를 입구에서 처리하는 것입니다. 대신 게이트웨이가 죽으면 전체가 멈추므로 여러 대로 띄우고, 업무 로직은 넣지 않습니다.');
+    return { events: ev, summary: sum, row: [rnd ? old + '~' + (old + rnd) + '건' : old + '건', rnd ? '0~' + rnd + '건 (건마다 ' + ratio + '%)' : neu + '건', rej + '건', old + rnd === 0 ? '예' : '아니오'] };
   },
   render: function (v, sim, t, H, shown) {
-    var last = shown[shown.length - 1], s = last ? last.snap : { rows: [], old: 0, neu: 0, rej: 0 };
+    var last = shown[shown.length - 1], s = last ? last.snap : { rows: [], old: 0, neu: 0, rej: 0, rnd: 0 };
     if (s.rows.length) H.table(v, ['요청', '맞은 경로 규칙', '넘겨진 곳'], s.rows, '게이트웨이의 라우팅'); else H.text(v, '아직 들어온 요청이 없습니다.');
   },
-  // 그림: 모든 요청이 게이트웨이를 지나 기존 서버나 새 서비스로 간다.
+  // 그림: 모든 요청이 게이트웨이를 지나 기존 서버나 새 서비스로 간다. 비율로 나누는 요청은 게이트웨이 위에 "난수로 고름"으로 적는다.
   draw: function (P, sim, shown) {
-    var last = shown[shown.length - 1], s = last ? last.snap : { rows: [], old: 0, neu: 0, rej: 0 };
-    var msgs = s.rows.map(function (r) { var req = P.v(r.cells[0]), to = P.v(r.cells[2]); return to.indexOf('거절') >= 0 ? { f: 'c', t: 'g', s: req + ': 401로 거절', cls: 'bad' } : { f: 'c', t: to.indexOf('새') >= 0 ? 'n' : 'o', s: req, cls: to.indexOf('새') >= 0 ? 'good' : '' }; });
+    var last = shown[shown.length - 1], s = last ? last.snap : { rows: [], old: 0, neu: 0, rej: 0, rnd: 0 }, ratio = sim.c.ratio;
+    var msgs = s.rows.map(function (r) { var req = P.v(r.cells[0]), to = P.v(r.cells[2]); return to.indexOf('거절') >= 0 ? { f: 'c', t: 'g', s: req + ': ' + (to.indexOf('403') >= 0 ? '403' : '401') + '으로 거절', cls: 'bad' } : to.indexOf('또는') >= 0 ? { f: 'g', s: req + ': 난수로 고름 (' + ratio + '%는 새 서비스로)', cls: 'wait' } : { f: 'c', t: to.indexOf('새') >= 0 ? 'n' : 'o', s: req, cls: to.indexOf('새') >= 0 ? 'good' : '' }; });
     var end = P.seq([['c', '클라이언트', 'wait'], ['g', 'API 게이트웨이', 'hot'], ['o', '기존 서버 (모놀리스)'], ['n', '새 서비스들', 'good']], msgs, { keep: 8 });
-    P.box('co', 16, end + 14, 208, 34, { cls: 'plain', title: '기존 서버로', right: s.old + '건' });
-    P.box('cn', 236, end + 14, 208, 34, { cls: 'good', title: '새 서비스로', right: s.neu + '건' });
+    P.box('co', 16, end + 14, 208, 34, { cls: 'plain', title: '기존 서버로', right: s.rnd ? s.old + '~' + (s.old + s.rnd) + '건' : s.old + '건' });
+    P.box('cn', 236, end + 14, 208, 34, { cls: 'good', title: '새 서비스로', right: s.rnd ? '0~' + s.rnd + '건' : s.neu + '건' });
     P.box('cr', 456, end + 14, 208, 34, { cls: s.rej ? 'bad' : 'ghost', title: '입구에서 거절', right: s.rej + '건' });
     P.size(680, end + 64);
     P.note('화살표는 게이트웨이의 선을 가로질러 그렸지만, 실제로는 게이트웨이가 요청을 받아서 뒤쪽 서버로 다시 보냅니다.');
   },
-  assume: '요청 10건의 고정된 예입니다. 비율 설정은 10건 안에서 차이가 보이도록 단순하게 배정했습니다(50%는 주문 요청을 번갈아, 10%는 다섯 번째 주문 요청 하나). 설정 예시는 Spring Cloud Gateway의 경로·가중치 조건을 따랐습니다. 기능을 옮길 때 가장 어려운 데이터 분리와 두 시스템 사이의 동기화는 다루지 않았습니다.',
+  assume: '요청 10건의 고정된 예입니다. 화면의 application.yml을 그대로 써서 스프링 부트 4.1.1, Spring Cloud Gateway 5.0.5(Spring Cloud 2025.1.5, WebFlux와 Reactor Netty), 스프링 시큐리티 7.1.1의 리소스 서버로 게이트웨이를 띄우고, 뒤쪽 서버 넷은 자기 이름을 돌려주는 nginx 1.27.5로 대신해 스물네 가지 조합을 모두 실행해 대조했습니다(서버 이름 legacy-monolith 등은 예시로 지음). 토큰은 시험용으로 만든 RS256 JWT이고, 보안 설정은 스프링 부트가 자동으로 만든 기본 설정 그대로입니다(CSRF 검사가 켜져 있음). Weight 조건은 요청마다 ThreadLocalRandom의 난수로 경로를 고르므로(Spring Cloud Gateway의 WeightCalculatorWebFilter), 비율을 나누는 설정은 같은 10건을 500번 보내 주문 요청이 두 서버로만 가는지와 비율이 설정에 가까운지를 확인했습니다(이 컴퓨터에서 한 번 실행했을 때 10%는 10.0%·9.8%, 50%는 49.7%·51.6%). 요청 수 제한이나 로그 같은 다른 공통 기능, 기능을 옮길 때 가장 어려운 데이터 분리와 두 시스템 사이의 동기화는 다루지 않았습니다.',
 });
 
 Lab.register({
@@ -34920,7 +34930,7 @@ Lab.verify({
   realtime: ['run', '스프링 부트 4.1.1(DeferredResult·SseEmitter·TextWebSocketHandler)과 Chrome 158로 화면의 서버·브라우저 코드를 실행해 72가지 조합의 요청 수·빈 응답·알림 도착 차례·열린 통로를 대조. 프록시와 여러 서버 구성은 표준·문서'],
   autoconf: ['run', '화면의 구성(스타터의 jar만 둔 클래스패스, application.yml, MyConfig)을 스프링 부트 4.1.1로 --debug 실행해 예순네 가지 조합을 조건 평가 보고서·등록된 빈과 대조(MySQL 8.4.11)'],
   k8s: ['doc', '쿠버네티스 공식 문서'],
-  trace: ['doc', 'W3C Trace Context 표준과 OpenTelemetry 문서'],
+  trace: ['run', '여덟 가지 조합을 스프링 부트 4.1.1 서버 세 개(게이트웨이 역할은 스프링 MVC 서버)와 추적 없는 외부 결제사 서버, MySQL 8.4.11로 실행해 대조. 추적은 Micrometer Tracing 1.7.1 + OpenTelemetry 1.62.0 브리지(표본 비율 1.0), 스팬은 SpanExporter 빈으로 받아 스팬 일곱 개의 부모 관계·자체 시간, traceparent 헤더, 로그의 traceId를 확인. 시간은 넣은 지연으로 표시'],
   gaplock: ['run', 'MySQL 8.4.11에서 열두 가지 조합의 실제 락과 대기를 대조'],
   undoredo: ['run', 'MySQL 8.4.11 전용 컨테이너에서 네 가지 경우를 모두 실행해 대조. 장애는 mysqld 강제 종료(SIGKILL)로 만들고, 데이터 파일의 값과 복구 로그를 직접 확인'],
   redis: ['run', 'Redis 8.10.2에서 여덟 조합을 다섯 번씩 실행해 실행 순서(SLOWLOG)·기다림·INCR 값을 대조하고, 화면의 시간은 그 가운데 한 번의 실측값. 화면의 자바 코드가 보내는 명령은 스프링 데이터 Redis 4.1.1로 실행해 확인'],
@@ -34928,8 +34938,8 @@ Lab.verify({
   idem: ['run', '화면의 요청을 curl 8.22.0으로 스프링 부트 4.1.1 서버에 보내고 iptables로 요청·응답 패킷을 버려 아흔 가지 조합을 대조'],
   mvc: ['run', '스프링 부트 4.1.1 서버에 열여섯 가지 요청을 보내 대조'],
   circuit: ['run', 'Resilience4j 2.4.0에 27가지 조합의 호출 순서를 넣어 대조'],
-  saga: ['doc', 'microservices.io의 패턴 설명'],
-  gateway: ['doc', 'Spring Cloud Gateway의 설정 조건'],
+  saga: ['run', '네 서비스를 따로 띄운 스프링 부트 4.1.1 프로세스, 서비스마다 따로 둔 MySQL 8.4.11 데이터베이스, Kafka 4.1.1(spring-kafka 4.1.1)로 스물네 가지 조합(서로 다른 경우 일곱 가지)을 실행해 각 DB의 행과 보상 순서, 그리고 서버를 Runtime.halt로 죽였다 다시 띄운 뒤의 주문·outbox·Kafka 메시지·받는 쪽 기록을 대조'],
+  gateway: ['run', '화면의 application.yml로 띄운 Spring Cloud Gateway 5.0.5(스프링 부트 4.1.1, 스프링 시큐리티 7.1.1 리소스 서버)에 요청 10건을 보내, 뒤쪽 서버를 대신한 nginx 1.27.5가 받은 요청과 응답 코드를 스물네 가지 조합에서 대조. Weight 비율은 같은 10건을 500번 보내 확인'],
   connpool: ['part', '스프링 부트 4.1.1·Hibernate 7.4.5·HikariCP 7.0.2·MySQL 8.4.11로 216가지 조합을 실행해 대조. 성공·시간 초과 건수는 모두 같고, 요청 하나하나까지 같은 것은 211가지(한도 5초에 걸친 요청은 실행마다 다를 수 있음)'],
 
   auth: ['run', '일흔두 가지 조합을 nginx 1.27.5(라운드 로빈), 스프링 부트 4.1.1 서버 1~3대, Redis 8.10.2로 실행해 요청마다 받은 서버와 응답 코드, 저장소 접근을 대조. 세션은 화면의 코드와 스프링 세션 4.1.1, JWT는 Spring Security 7.1.1의 NimbusJwtEncoder·NimbusJwtDecoder를 실제로 실행. 시간은 기다리지 않고 JWT 쪽 시계를 10분씩 돌림'],

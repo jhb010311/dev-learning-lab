@@ -1,1 +1,1 @@
-Lab.verify({ saga: ['doc', 'Checked against the pattern descriptions on microservices.io'] });
+Lab.verify({ saga: ['run', 'Ran all 24 combinations (seven distinct cases) with the four services as separate Spring Boot 4.1.1 processes, a separate MySQL 8.4.11 database per service, and Kafka 4.1.1 (Spring for Apache Kafka 4.1.1), comparing the rows in each database and the order of compensations, and the orders, outbox rows, Kafka messages and receiver records after killing the server with Runtime.halt and starting it again'] });

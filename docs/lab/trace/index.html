@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=4258759867">
+<link rel="stylesheet" href="../../app.css?v=39830f0389">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — 서버 하나에서 처리되던 요청은 그 서버의 로그만 따라가면 됐지만, 서비스가 나뉘어 서로 네트워크로 호출하게 되면서 요청 하나가 여러 서버를 지나가고 걸린 시간도 서버마다 나뉘게 됐다. 분산 추적은 서비스마다 남긴 구간 기록을 같은 번호로 엮어 시간 축 위에 펼쳐서, 어느 구간이 느린지 서비스 경계를 넘어 볼 수 있게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — 서비스가 여러 개로 나뉜 시스템(MSA)에서 느린 요청이나 오류를 일으킨 서비스를 찾을 때 쓴다. 스프링 부트에서는 Micrometer Tracing으로 추적 번호를 자동으로 넘기고 로그에도 찍으며, 모은 기록은 Zipkin, Jaeger, Grafana Tempo 같은 도구로 본다. 모든 요청을 기록하면 저장량이 커서 보통 일부만 표본으로 모은다.</p>
 <p>주문 요청 하나가 게이트웨이, 주문 서비스, 결제 서비스, 외부 결제사를 차례로 거칩니다. 로그는 서비스마다 따로 쌓이므로, 같은 요청의 로그를 묶을 공통 번호가 없으면 어디서 시간이 걸렸는지 찾기 어렵습니다.</p>
-<p>문서·표준 대조 · W3C Trace Context 표준과 OpenTelemetry 문서</p>
+<p>실행으로 대조 · 여덟 가지 조합을 스프링 부트 4.1.1 서버 세 개(게이트웨이 역할은 스프링 MVC 서버)와 추적 없는 외부 결제사 서버, MySQL 8.4.11로 실행해 대조. 추적은 Micrometer Tracing 1.7.1 + OpenTelemetry 1.62.0 브리지(표본 비율 1.0), 스팬은 SpanExporter 빈으로 받아 스팬 일곱 개의 부모 관계·자체 시간, traceparent 헤더, 로그의 traceId를 확인. 시간은 넣은 지연으로 표시</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>분산 추적(Trace ID, Span)</dt>
@@ -63,32 +63,43 @@
 </ul>
 <h2>처음 설정으로 실행하면</h2>
 <ol>
-<li>요청이 게이트웨이에 도착합니다. 추적 번호가 없는 요청이므로 새 Trace ID(4bf92f35…)를 만듭니다. 이 요청이 끝날 때까지 이 번호가 따라다닙니다. 게이트웨이의 처리 구간이 첫 번째 스팬입니다.</li>
-<li>게이트웨이가 주문 서비스를 호출할 때 HTTP 헤더에 Trace ID와 자기 스팬 ID를 실어 보냅니다. 주문 서비스는 같은 Trace ID를 이어받고, 자신의 구간을 새 스팬으로 기록합니다(부모는 게이트웨이의 스팬).</li>
-<li>주문 서비스가 DB를 조회합니다(30ms). 이 쿼리도 하나의 스팬으로 기록됩니다.</li>
-<li>주문 서비스가 결제 서비스를 호출합니다. 이번에도 헤더로 Trace ID가 전달됩니다. 로그를 남길 때마다 MDC에 들어 있는 Trace ID가 자동으로 함께 찍힙니다.</li>
-<li>결제 서비스가 외부 결제사 API를 호출합니다(2000ms). 응답이 돌아오면 거꾸로 외부 결제사 API, 결제 서비스, 주문 서비스, 게이트웨이 순으로 스팬이 닫힙니다. 전체 2095ms.</li>
-<li>추적 시스템(Zipkin, Tempo 등)에서 Trace ID 하나로 조회하면 다섯 구간이 시간 축 위에 계단 모양으로 그려집니다. 안쪽 호출을 뺀 자체 시간이 가장 긴 구간은 &quot;외부 결제사 API&quot;입니다. 어디가 느린지 바로 보입니다.</li>
+<li>요청이 게이트웨이에 도착합니다: 들어온 요청에 추적 헤더가 없으므로 새 Trace ID를 만듭니다(예: 4bf92f35…. 32자리 16진수이고 요청마다 무작위로 정해집니다). 이 요청이 끝날 때까지 이 번호가 따라다니고, 게이트웨이가 요청을 처리하는 구간이 첫 번째 스팬(서버 스팬)입니다.</li>
+<li>게이트웨이가 주문 서비스를 호출합니다: 이 호출이 게이트웨이 쪽의 스팬(클라이언트 스팬) 하나가 되고, HTTP 헤더 traceparent에 Trace ID와 이 클라이언트 스팬의 ID를 실어 보냅니다. 주문 서비스는 같은 Trace ID를 이어받아 자기 처리 구간을 새 서버 스팬으로 기록하며, 그 부모는 게이트웨이의 클라이언트 스팬입니다.</li>
+<li>주문 서비스가 DB를 조회합니다(넣은 지연 30ms). 이 쿼리는 Observation API로 감싸 두었으므로 스팬 하나로 기록됩니다. 스프링 부트는 JDBC 쿼리를 스스로 스팬으로 만들지 않습니다.</li>
+<li>주문 서비스가 결제 서비스를 호출합니다: 이번에도 호출 구간이 클라이언트 스팬으로 남고, traceparent 헤더로 Trace ID가 전달됩니다. 로그를 남길 때마다 MDC에 들어 있는 Trace ID와 스팬 ID가 로그 줄에 자동으로 함께 찍힙니다.</li>
+<li>결제 서비스가 외부 결제사 API를 호출합니다(넣은 지연 2000ms). 외부 결제사로 가는 요청에도 traceparent 헤더가 붙지만, 외부 결제사는 추적 기록을 남기지 않으므로 이 구간은 결제 서비스가 잰 클라이언트 스팬 하나로만 보입니다. 응답이 돌아오면서 안쪽 스팬부터 차례로 닫힙니다. 넣은 지연의 합은 2095ms이고, 실제 응답 시간은 처리 시간만큼 조금 더 깁니다.</li>
+<li>추적 시스템(Zipkin, Tempo 등)에서 Trace ID 하나로 조회합니다: 세 서비스가 남긴 스팬 일곱 개가 부모 관계를 따라 시간 축 위에 계단 모양으로 그려집니다. 안쪽 호출을 뺀 자체 시간이 가장 긴 구간은 &quot;외부 결제사 API 호출&quot;입니다. 어디가 느린지 바로 보입니다.</li>
 </ol>
 <h3>실행 결과</h3>
 <ul>
-<li>Trace ID는 요청 하나 전체에 붙는 번호이고, 스팬은 그 안의 한 구간(서비스 하나의 처리, 쿼리 하나, 외부 호출 하나)입니다. 스팬마다 부모 스팬을 기록하므로 호출 관계가 트리로 복원됩니다.</li>
+<li>Trace ID는 요청 하나 전체에 붙는 번호이고, 스팬은 그 안의 한 구간입니다. 서비스 하나의 처리(서버 스팬), 다른 서비스를 부르는 호출(클라이언트 스팬), 쿼리 하나가 각각 스팬이 됩니다. 스팬마다 부모 스팬의 ID를 기록하므로 호출 관계가 트리로 복원됩니다.</li>
 <li>로그는 &quot;무슨 일이 있었나&quot;, 지표는 &quot;전체적으로 얼마나&quot;, 추적은 &quot;이 요청이 어디서 얼마나&quot;를 알려 줍니다. 로그에도 Trace ID를 찍어 두면 추적 화면에서 느린 구간을 찾은 뒤 그 번호로 로그를 검색할 수 있습니다.</li>
+<li>스프링 부트의 기본 표본 비율(management.tracing.sampling.probability)은 0.1이라 요청 10개 가운데 1개 꼴로만 스팬을 내보냅니다. 표본으로 뽑히지 않은 요청도 Trace ID는 만들어져 로그에 찍히고 다음 서비스로 전달됩니다(traceparent의 trace-flags가 02, 뽑히면 03). 이 실습은 모든 요청을 보도록 1.0으로 두었습니다.</li>
 </ul>
 <h2>코드</h2>
-<pre>// build.gradle: Micrometer Tracing
+<pre>// build.gradle (스프링 부트 4.1.1. 버전은 부트가 정함)
+implementation 'org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry'
 implementation 'io.micrometer:micrometer-tracing-bridge-otel'
+implementation 'org.springframework.boot:spring-boot-restclient'   // RestClient 호출을 스팬으로 남김
 
-# 서비스끼리 호출할 때 자동으로 붙는 헤더 (W3C Trace Context)
+# application.yml
+management.tracing.sampling.probability: 1.0   # 기본값 0.1 (요청 10개 중 1개 꼴로만 스팬을 내보냄)
+
+// 주문 서비스: DB 조회를 스팬 하나로 남긴다 (필드 선언 생략, 스팬 이름 order.db.query는 예시로 지음)
+Observation.createNotStarted(&quot;order.db.query&quot;, observationRegistry)
+        .observe(() -&gt; jdbcTemplate.queryForObject(sql, Integer.class));
+
+# 서비스끼리 호출할 때 자동으로 붙는 헤더 (W3C Trace Context, 값은 예시)
 # 형식: 버전-trace-id-parent-id-trace-flags
-traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
-#   trace-id (4bf9…4736): 요청 전체에서 같음
-#   parent-id (00f0…02b7): 이 요청을 보낸 쪽 스팬의 id. 받는 쪽 스팬의 부모가 됨
+traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-03
+#   trace-id (32자리): 요청 전체에서 같음
+#   parent-id (16자리): 보낸 쪽 호출 구간(클라이언트 스팬)의 id. 받는 쪽 서버 스팬의 부모가 됨
+#   trace-flags 03: 표본으로 뽑힘(01) + trace-id를 무작위로 만듦(02)
 
-# 로그 패턴에 추적 번호를 넣는다 (MDC에서 꺼냄)
-logging.pattern.level: &quot;%5p [%X{traceId:-},%X{spanId:-}]&quot;</pre>
+# 로그 줄에는 [traceId-spanId]가 자동으로 붙는다 (MDC에서 꺼냄)
+# INFO 1 --- [order] [nio-8080-exec-3] [4bf92f3577b34da6a3ce929d0e0e4736-5b8aa5a2d2c872e8] ... : 주문 처리 시작 orderId=1024</pre>
 <h2>이 모형의 전제</h2>
-<p>서비스 네 개를 차례로 호출하는 단순한 구조이고 시간은 예시 값입니다. Trace ID와 스팬, 헤더로 전파하는 방식은 W3C Trace Context 표준과 OpenTelemetry, Micrometer Tracing 문서의 설명을 따랐습니다. 실제로는 모든 요청을 기록하지 않고 일부만 표본으로 수집하는 경우가 많습니다.</p>
+<p>서비스 세 개(게이트웨이, 주문, 결제)와 외부 결제사를 차례로 부르는 단순한 구조입니다. 여덟 가지 조합을 모두 실제로 실행해 대조했습니다. 세 서비스는 스프링 부트 4.1.1 서버(스프링 MVC, 내장 톰캣 11.0.24)로 띄워 RestClient로 차례로 부르고, 추적을 켤 때는 Micrometer Tracing 1.7.1과 OpenTelemetry 1.62.0 브리지(micrometer-tracing-bridge-otel)를 넣었습니다. 게이트웨이 역할은 Spring Cloud Gateway가 아니라 받은 요청을 주문 서비스로 넘기는 스프링 MVC 서버로 대신했고, 외부 결제사는 추적 라이브러리가 없는 별도 서버입니다. 느린 구간은 실제 지연으로 만들었습니다(DB 조회는 MySQL 8.4.11의 SELECT SLEEP, 결제 서비스 내부와 외부 결제사는 그만큼 기다림). 조합마다 요청 다섯 개로 서버를 데운 뒤 이어서 보낸 요청 다섯 개가 모두 같은 결과를 냈습니다. 화면의 시간은 넣은 지연 값이고, 실제로 잰 응답 시간은 처리 시간만큼 조금 더 깁니다(이 컴퓨터에서 30~110ms). 가장 오래 걸린 구간은 실제 스팬의 자체 시간(스팬 시간에서 자식 스팬 시간을 뺀 값)으로 확인했습니다. 추적 수집기(Zipkin 등)는 띄우지 않고, OpenTelemetry SDK가 내보내는 스팬을 SpanExporter 빈으로 받아 파일에 적어 확인했습니다. 표본 비율은 1.0으로 두었고(기본값 0.1), 추적 번호를 전달하지 않는 조합은 추적 라이브러리 없이 띄웠습니다. Trace ID 값(4bf92f35…)과 traceparent의 값은 예시이며, 실제로는 요청마다 무작위로 정해집니다. traceparent의 형식은 W3C Trace Context 표준을 따릅니다.</p>
 <p>앞 실습: <a href="../../lab/pct/">평균과 백분위</a> · 다음 실습: <a href="../../lab/git/">merge와 rebase</a></p>
   </div>
 
@@ -181,6 +192,6 @@ logging.pattern.level: &quot;%5p [%X{traceId:-},%X{spanId:-}]&quot;</pre>
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=4258759867"></script>
+<script src="../../app.js?v=39830f0389"></script>
 </body>
 </html>

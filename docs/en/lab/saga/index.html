@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=1e91a3a36c">
+<link rel="stylesheet" href="../../app.css?v=47b3584814">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — With one DB, one transaction can achieve &quot;all succeed or all cancel&quot;, but if each service has a different DB, a single rollback cannot undo another service's commit. A saga gets the result consistent not by a rollback but by running, in reverse, operations that cancel the steps already finished, and an outbox stores the message to send in the same transaction as the business data, so that saving and publishing do not fall out of step.</p>
 <p><b>Where it's used today</b> — In a trip booking where separate services handle flights, hotels, and payment, or in a shopping mall where the DB is split per service, functions that undo a step, such as payment cancellation and seat return, are built in advance and used. The outbox table is read periodically by a separate job and sent to a message broker such as Kafka, or a CDC tool such as Debezium reads the DB's change log and sends it. For services that share one DB, an ordinary transaction is enough.</p>
 <p>When ordering, payment, inventory, and shipping are split into services that each have their own database, you cannot wrap them in one database transaction. If a step fails partway through, you must run separate actions that undo the steps that already finished (the saga pattern). Also, if the server dies between saving to the database and publishing a message, the two get out of sync (the problem that the transactional outbox pattern solves).</p>
-<p>Checked against documentation and standards · Checked against the pattern descriptions on microservices.io</p>
+<p>Checked against real execution · Ran all 24 combinations (seven distinct cases) with the four services as separate Spring Boot 4.1.1 processes, a separate MySQL 8.4.11 database per service, and Kafka 4.1.1 (Spring for Apache Kafka 4.1.1), comparing the rows in each database and the order of compensations, and the orders, outbox rows, Kafka messages and receiver records after killing the server with Runtime.halt and starting it again</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>Distributed transactions and the saga pattern</dt>
@@ -64,9 +64,9 @@
 <li>The user places an order. Each of the four services commits its work to its own database, and when it finishes, it notifies the next service with an event. There is no single transaction that wraps the whole thing.</li>
 <li>Step 1 Order service: Create order completed. It commits to its own database and publishes an event for the next step.</li>
 <li>Step 2 Payment service: Approve payment completed. It commits to its own database and publishes an event for the next step.</li>
-<li>Step 3 Inventory service: Deduct inventory failed. The local transaction of this service is rolled back, but the earlier steps are already committed in their own databases. A database rollback cannot undo them.</li>
-<li>Compensation 1: Payment service receives the failure event and runs the compensation: Refund payment. This undoes the work that was already committed with a new action that cancels it. It proceeds in the reverse of the order in which the steps ran.</li>
-<li>Compensation 2: Order service receives the failure event and runs the compensation: Cancel order. This undoes the work that was already committed with a new action that cancels it. It proceeds in the reverse of the order in which the steps ran.</li>
+<li>Step 3 Inventory service: Deduct inventory failed. The local transaction of this service is rolled back, so no row written by this step remains, and this service publishes a failure event. The earlier steps are already committed in their own databases, so a database rollback cannot undo them.</li>
+<li>Compensation 1: Payment service receives the Inventory service's failure event and runs the compensation: Refund payment. This undoes the work that was already committed with a new action that cancels it. After committing the compensation, it publishes a compensated event to tell the step right before it, so the compensations go in the reverse of the order in which the steps ran.</li>
+<li>Compensation 2: Order service receives the Payment service's compensated event and runs the compensation: Cancel order. This undoes the work that was already committed with a new action that cancels it. This is the first step, so the compensations end here.</li>
 <li>All the compensations are finished. The order is in the canceled state, and the data is consistent again. But until the compensations finished, an inconsistent state such as &quot;payment went through but the order failed&quot; existed for a short time.</li>
 </ol>
 <h3>Result of this run</h3>
@@ -81,10 +81,13 @@
 3. Inventory service   Deduct inventory            Compensation: restore the inventory
 4. Shipping service    Request shipping            (last step)
 
-// When a step fails, it publishes a &quot;failed&quot; event,
-// and the earlier steps receive that event and run their own compensations</pre>
+// When a step finishes, it commits and publishes an event that calls the next step
+// When shipping is requested, the order service receives that event and confirms the order
+// When a step fails, its service publishes a &quot;failed&quot; event,
+// the step right before it receives that event, compensates, and publishes a &quot;compensated&quot; event.
+// The step before that receives it and compensates in turn, so the steps are undone in reverse order</pre>
 <h2>Assumptions of this model</h2>
-<p>The saga is drawn in the style where the services exchange events to move forward (choreography). There is also a style where a central orchestrator tells each step what to do (orchestration), and the principle of the compensations is the same. It is simplified so that a compensation always succeeds. In the outbox example, the moment when the server dies is fixed at the most problematic point. The definitions of the patterns follow the explanations in the microservices pattern literature (microservices.io).</p>
+<p>The saga is drawn in the style where the services exchange events to move forward (choreography). There is also a style where a central orchestrator tells each step what to do (orchestration), and the principle of the compensations is the same. It is simplified so that a compensation always succeeds. The definitions of the patterns follow the explanations in the microservices pattern literature (microservices.io). The results were checked by actually running them. For the saga, the four services were separate Spring Boot 4.1.1 processes, each with its own database in MySQL 8.4.11, exchanging events through Kafka 4.1.1 and Spring for Apache Kafka 4.1.1, and all four cases were run. The failures were made with an insufficient balance, zero inventory, and a region that is not shipped to, and the rows and timestamps in each database confirmed that the row written by the failed step was rolled back and that the compensations were committed in the reverse of the order in which the steps ran. For the outbox, the code on the screen (JPA repositories, @Transactional, KafkaTemplate, a @Scheduled relay) was run as it is, the server dying was made by ending the process with Runtime.halt at a fixed point, and the service was started again to check the result. The moment when the server dies is fixed at the most problematic point. When publishing before the commit, KafkaTemplate.send is asynchronous, so the process waited with flush() until the broker received the message and was then killed. When it was killed right after send without waiting, in all 3 runs the message never reached the broker and neither the order nor the message remained. It was also confirmed by running it that if the relay dies after sending a message and before saving the mark, the same message goes out once more when it starts again, and the other service receives it twice.</p>
 <p>Previous lab: <a href="../../lab/circuit/">Circuit breaker</a> · Next lab: <a href="../../lab/gateway/">Gateway and gradual migration</a></p>
   </div>
 
@@ -177,6 +180,6 @@
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=1e91a3a36c"></script>
+<script src="../../app.js?v=47b3584814"></script>
 </body>
 </html>

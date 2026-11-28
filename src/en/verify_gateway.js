@@ -1,1 +1,1 @@
-Lab.verify({ gateway: ['doc', 'The path and weight predicates of Spring Cloud Gateway'] });
+Lab.verify({ gateway: ['run', 'Sent the 10 requests to Spring Cloud Gateway 5.0.5 (Spring Boot 4.1.1, Spring Security 7.1.1 resource server) started from the application.yml on the screen, and compared the requests and status codes that nginx 1.27.5, standing in for the servers behind it, received in all twenty-four combinations. The Weight ratio was checked by sending the same 10 requests 500 times'] });
