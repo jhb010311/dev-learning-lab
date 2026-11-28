@@ -1,10 +1,10 @@
-# TCP와 UDP: Node.js v24.18.0 (win32), 127.0.0.1에서 실행. 조합마다 5번 실행해 매번 같은 결과인지 확인
-# proto|recv|net => 연결 결과|오류 없이 끝난 보내기|보내는 쪽이 받은 오류|받는 프로그램이 읽은 덩어리
-tcp|on|ok => connected|3|none|["ABCDEF"]
-tcp|on|loss => (실행으로 재현하지 않음: 문서 기준)
-tcp|on|reorder => (실행으로 재현하지 않음: 문서 기준)
-tcp|off|ok => failed|0|ECONNREFUSED|[]
-udp|on|ok => none|3|none|["AB","CD","EF"]
-udp|on|loss => none|3|none|["AB","EF"]
-udp|on|reorder => none|3|none|["AB","EF","CD"]
-udp|off|ok => none|3|none|[]
+# TCP와 UDP: kernel 6.18.33.2-microsoft-standard-WSL2 | node v22.23.3 | iproute2-7.0.0-r0 iptables-1.8.13-r0 | 혼잡 제어 cubic | 리눅스 컨테이너 두 개(같은 Docker 네트워크)에서 실행. 조합마다 5번 실행해 매번 같은 결과인지 확인
+# proto|recv|net => 연결 결과|오류 없이 끝난 보내기|보내는 쪽이 받은 오류|받는 프로그램이 읽은 덩어리|보내는 쪽 재전송|버린 패킷|늦춘 패킷
+tcp|on|ok => connected|3|none|["ABCDEF"]|retrans=0|dropped=0|delayed=0
+tcp|on|loss => connected|3|none|["ABCDEF"]|retrans=1|dropped=1|delayed=0
+tcp|on|reorder => connected|3|none|["ABCDEF"]|retrans=1|dropped=0|delayed=1
+tcp|off|ok => failed|0|ECONNREFUSED|[]|retrans=0|dropped=0|delayed=0
+udp|on|ok => none|3|none|["AB","CD","EF"]|retrans=0|dropped=0|delayed=0
+udp|on|loss => none|3|none|["AB","EF"]|retrans=0|dropped=1|delayed=0
+udp|on|reorder => none|3|none|["AB","EF","CD"]|retrans=0|dropped=0|delayed=1
+udp|off|ok => none|3|none|[]|retrans=0|dropped=0|delayed=0

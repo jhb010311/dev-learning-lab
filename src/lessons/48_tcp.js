@@ -17,8 +17,8 @@ Lab.register({
     { t: '같은 유실을 UDP로', q: 'UDP로 보내는데 두 번째 데이터 조각이 사라지면', d: '사라진 조각은 그대로 사라집니다.', v: { proto: 'udp', loss: 'data' } },
   ],
   code: function (c) {
-    if (c.proto === 'udp') return '// UDP: 연결 없이 바로 보낸다 (메서드 안의 줄만 보임. 클래스·메서드 선언, import, parts·address 준비는 생략)\nDatagramSocket socket = new DatagramSocket();\nfor (byte[] part : parts) {\n    socket.send(new DatagramPacket(part, part.length, address, 9000));\n}   // 도착했는지 알 수 없다';
-    return '// TCP: 연결을 맺은 뒤 보낸다 (메서드 안의 줄만 보임. 클래스·메서드 선언, import, data 준비는 생략)\nSocket socket = new Socket("shop.example", 443);   // 여기서 3-way handshake\nOutputStream out = socket.getOutputStream();\nout.write(data);                               // 운영체제가 조각내어 보내고\n                                               // 확인, 재전송, 순서 맞추기를 처리\nsocket.close();                                // 연결 종료';
+    if (c.proto === 'udp') return '// UDP: 연결 없이 바로 보낸다 (메서드 안의 줄만 보임. 클래스·메서드 선언, import, parts·address 준비는 생략)\nDatagramSocket socket = new DatagramSocket();\nfor (byte[] part : parts) {\n    socket.send(new DatagramPacket(part, part.length, address, 9000));\n    Thread.sleep(50);\n}   // 도착했는지 알 수 없다';
+    return '// TCP: 연결을 맺은 뒤 보낸다 (메서드 안의 줄만 보임. 클래스·메서드 선언, import, parts·address 준비는 생략)\nSocket socket = new Socket(address, 9000);     // 여기서 3-way handshake\nsocket.setTcpNoDelay(true);                    // 조각을 모아 두지 않고 바로 보낸다\nOutputStream out = socket.getOutputStream();\nfor (byte[] part : parts) {\n    out.write(part);                           // 운영체제가 번호를 붙여 보내고\n    Thread.sleep(50);                          // 확인, 재전송, 순서 맞추기를 처리\n}\nsocket.close();                                // 연결 종료';
   },
   label: function (c) { return c.proto.toUpperCase() + ' · ' + { none: '유실 없음', syn: 'SYN 유실', data: '데이터 조각 유실' }[c.loss]; },
   columns: ['받은 쪽에 도착한 데이터', '재전송', '연결을 맺는 왕복'],
@@ -44,11 +44,12 @@ Lab.register({
     if (c.loss === 'data') {
       step('클라이언트 → (유실)', '조각 2 "하세" (seq=107, 6바이트)', '두 번째 조각이 네트워크에서 사라졌습니다.', 'bad');
       step('클라이언트 → 서버', '조각 3 "요" (seq=113, 3바이트)', '세 번째 조각은 도착했습니다. 서버는 107번이 와야 하는데 113번이 왔으므로 순서가 맞지 않습니다. 이 조각은 보관해 두고 애플리케이션에 넘기지 않습니다.', '');
-      step('서버 → 클라이언트', 'ACK (ack=107) 다시', '서버가 "아직도 107번을 기다린다"는 같은 확인을 다시 보냅니다.', '');
-      re++; step('클라이언트 → 서버', '조각 2 "하세" 재전송 (seq=107)', '클라이언트는 107번에 대한 확인이 오지 않거나 같은 확인이 거듭 오는 것을 보고, 조각 2가 사라졌다고 판단해 다시 보냅니다.', 'hot'); got.push('하세'); got.push('요'); ev[ev.length - 1].snap.got = got.slice();
+      step('서버 → 클라이언트', 'ACK (ack=107) 다시', '서버가 "아직도 107번을 기다린다"는 같은 확인을 다시 보냅니다. 이 확인에는 113번부터 115번까지는 따로 받아 두었다는 표시(SACK)도 함께 실립니다.', '');
+      re++; step('클라이언트 → 서버', '조각 2 "하세" 재전송 (seq=107)', '클라이언트는 뒤의 조각은 도착했는데 107번은 아직이라는 확인을 보고, 조각 2가 사라졌다고 판단해 다시 보냅니다.', 'hot'); got.push('하세'); got.push('요'); ev[ev.length - 1].snap.got = got.slice();
       step('서버 → 클라이언트', 'ACK (ack=116)', '서버가 빠진 조각을 받아 보관해 둔 조각 3과 이어 붙이고, "115번까지 다 받았다"고 확인합니다. 애플리케이션에는 순서대로 온전한 데이터가 전달됩니다.', 'good');
     } else {
       step('클라이언트 → 서버', '조각 2 "하세" (seq=107, 6바이트)', '두 번째 조각을 보냅니다.', ''); got.push('하세'); ev[ev.length - 1].snap.got = got.slice();
+      step('서버 → 클라이언트', 'ACK (ack=113)', '서버가 "112번까지 받았다, 다음은 113번"이라고 확인합니다.', '');
       step('클라이언트 → 서버', '조각 3 "요" (seq=113, 3바이트)', '세 번째 조각을 보냅니다.', ''); got.push('요'); ev[ev.length - 1].snap.got = got.slice();
       step('서버 → 클라이언트', 'ACK (ack=116)', '서버가 "115번까지 다 받았다"고 확인합니다.', 'good');
     }
@@ -70,5 +71,5 @@ Lab.register({
     P.size(680, end + 64);
     P.note('화살표 하나가 패킷 하나이고, 위에서 아래로 시간이 흐릅니다. 빨간 점선은 가는 도중에 사라진 패킷입니다.');
   },
-  assume: '"안녕하세요"를 세 조각으로 나눠 보내는 작은 예입니다. 번호(seq, ack)는 이해를 돕기 위한 임의의 값이고 한글 한 글자를 3바이트로 계산했습니다. 재전송 시점은 단순화했습니다. 실제 TCP는 타이머 만료 외에 같은 확인 응답이 세 번 거듭 오면 바로 재전송하는 방식도 함께 씁니다. 3-way handshake와 재전송의 원리는 TCP 표준(RFC 9293)을 따랐습니다.',
+  assume: '"안녕하세요"를 "안녕", "하세", "요" 세 조각(UTF-8로 6, 6, 3바이트)으로 0.05초 간격으로 나눠 보내는 작은 예입니다. 번호(seq, ack)는 클라이언트의 처음 번호를 100, 서버의 처음 번호를 300으로 놓은 예이고, 실제 처음 번호는 연결마다 무작위로 정해집니다. 다섯 가지 조합 모두를 실제 리눅스 커널(6.18)의 TCP와 UDP로 실행해 대조했습니다. Docker의 리눅스 컨테이너 두 개(eclipse-temurin:21-jre, JDK 21)를 같은 네트워크에 두고 화면의 코드와 같은 구조의 자바 프로그램으로 보냈고, 서버 쪽 iptables로 첫 SYN 하나 또는 "하세"를 실은 첫 패킷 하나를 버렸습니다. 클라이언트 쪽 tcpdump로 오간 패킷을 모두 적어, 처음 번호를 빼고 100과 300을 더한 번호가 화면의 seq, ack와 같은 차례로 나오는지 보았습니다(조합마다 세 번 실행해 매번 같은 결과). 받은 쪽은 매번 "안녕하세요"(UDP에서 두 번째 조각이 사라지면 "안녕요")를 받았고, 재전송 수는 캡처와 커널의 재전송 카운터가 같았습니다. SYN이 사라졌을 때 두 SYN 사이는 이 실행에서 약 1.0초였습니다(리눅스의 처음 재전송 시간 1초). 또 실패하면 기다리는 시간을 두 배씩 늘린다는 것은 실행하지 않았고 RFC 6298 5.5절을 따랐습니다. 두 번째 조각이 사라졌을 때 리눅스는 타이머가 끝나기를 기다리지 않고, 세 번째 조각을 받았다는 표시(SACK)가 실린 같은 확인 응답 한 번을 보고 바로 다시 보냈습니다. 표준에 적힌 "같은 확인 응답이 세 번 거듭 오면 바로 재전송"(RFC 5681)보다 빠른 리눅스의 방식(RACK, RFC 8985)입니다. 서버는 조각마다 확인 응답을 보냈고, 끝에는 양쪽이 FIN을 주고받았습니다. 3-way handshake와 재전송의 원리는 TCP 표준(RFC 9293)을 따릅니다.',
 });

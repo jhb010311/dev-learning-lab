@@ -1,78 +1,72 @@
-// "TCP와 UDP" 실습의 설정 조합을 127.0.0.1에서 실제로 실행한다 (Node.js net, dgram 모듈).
+// "TCP와 UDP" 실습의 모든 설정 조합(여덟 가지)을 실제 리눅스 커널의 TCP와 UDP로 실행한다 (Node.js net, dgram 모듈).
+// 모두 Docker 네트워크 labv-udp-net(172.30.132.0/24) 안의 두 컨테이너(node:22-alpine)에서 돈다. 보내는 쪽 .10, 받는 쪽 .20, 포트 9000.
+//  - 양쪽 프로그램은 udp_side.js(화면의 code(c)와 같은 구조): 'AB', 'CD', 'EF'를 0.05초 간격으로 보내고, 받는 프로그램은 세 번이 다 도착한 뒤에 읽는다.
+//  - 유실(loss): 받는 쪽 컨테이너의 iptables가 'CD'를 실은 첫 패킷 하나를 버린다(INPUT, string 매치 + statistic nth).
+//      TCP가 다시 보낸 'CD'는 버리지 않는다.
+//  - 순서 바뀜(reorder): 보내는 쪽 컨테이너에서 'CD'를 실은 패킷에 iptables(mangle)로 표시를 하고, tc prio + netem으로 그 패킷만 150ms 늦게 내보낸다.
+//      TCP가 다시 보낸 'CD'도 같은 표시를 받아 똑같이 늦는다.
+//  - 받는 프로그램이 없음(recv off): 받는 쪽 컨테이너에서 9000번 포트를 듣는 프로그램을 띄우지 않는다.
+//  - 보내는 쪽의 재전송 수는 커널 카운터(nstat TcpRetransSegs)의 차이로 센다.
 // 사용: node verify/net/udp_probe.js  → verify/net/udp_probe.out.txt 를 다시 쓴다
-// 한 줄: proto|recv|net => 연결 결과|오류 없이 끝난 보내기 횟수|보내는 쪽이 받은 오류|받는 프로그램이 읽은 덩어리(JSON 배열)
-//  - 보내는 쪽은 'AB', 'CD', 'EF'를 0.05초 간격으로 세 번 보낸다.
-//  - 받는 프로그램은 세 번이 모두 도착한 뒤에 읽기 시작한다(TCP는 pauseOnConnect와 resume, UDP는 받는 스레드를 잠시 멈춰 둠).
-//  - UDP의 유실과 순서 바뀜은, 보내는 쪽과 받는 쪽 사이에 데이터그램을 버리거나 순서를 바꿔 넘기는 중계 프로그램을 127.0.0.1에 두어 만든다.
-//    양 끝의 UDP 소켓은 진짜이므로 "UDP가 빠진 것과 순서를 손보지 않는다"는 것은 실행으로 확인된다.
-//  - TCP의 유실과 순서 바뀜은 운영체제 안의 TCP가 프로그램 모르게 처리하므로 여기서 만들 수 없다. 실행하지 않고 "문서 기준"이라고 적는다.
-const net = require('net'), dgram = require('dgram'), fs = require('fs'), path = require('path');
-const { Worker } = require('worker_threads');
-const HOST = '127.0.0.1', PARTS = ['AB', 'CD', 'EF'], REPEAT = 5;
-const wait = ms => new Promise(r => setTimeout(r, ms));
+// 한 줄: proto|recv|net => 연결 결과|오류 없이 끝난 보내기 횟수|보내는 쪽이 받은 오류|받는 프로그램이 읽은 덩어리(JSON 배열)|retrans=보내는 쪽 재전송|dropped=버린 패킷|delayed=늦춘 패킷
+const fs = require('fs'), path = require('path'), cp = require('child_process');
+const NET = 'labv-udp-net', S = '172.30.132.', N = 'labv-udp-', REPEAT = 5;
+const env = Object.assign({}, process.env, { MSYS_NO_PATHCONV: '1', MSYS2_ARG_CONV_EXCL: '*' });
+const sh = args => cp.execFileSync('docker', args, { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
+const quiet = args => { try { return sh(args); } catch (e) { return ''; } };
+const ex = (c, cmd) => sh(['exec', N + c, 'sh', '-c', cmd]);
+const unix = p => p.replace(/\\/g, '/');
+function cleanup() { ['snd', 'rcv'].forEach(n => quiet(['rm', '-f', N + n])); quiet(['network', 'rm', NET]); }
+const pause = s => ex('snd', 'sleep ' + s);
+// 'CD'를 실은 패킷: IP 20바이트 + TCP 32바이트(타임스탬프 옵션 포함) + 2바이트 = 54, IP 20 + UDP 8 + 2 = 30
+const MATCH = { tcp: '-p tcp --dport 9000 -m length --length 54', udp: '-p udp --dport 9000 -m length --length 30' };
 
-// 지금 비어 있는(아무도 듣지 않는) 포트 번호 하나
-async function closedTcpPort() { const s = net.createServer(); await new Promise(r => s.listen(0, HOST, r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; }
-async function closedUdpPort() { const s = dgram.createSocket('udp4'); await new Promise(r => s.bind(0, HOST, r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; }
+function setup() {
+  sh(['network', 'create', '--subnet', S + '0/24', NET]);
+  for (const [n, ip] of [['rcv', '20'], ['snd', '10']]) sh(['run', '-d', '--name', N + n, '--network', NET, '--ip', S + ip, '--cap-add', 'NET_ADMIN', '-v', unix(__dirname) + ':/probe:ro', 'node:22-alpine', 'sleep', '36000']);
+  for (const n of ['rcv', 'snd']) ex(n, 'apk add --no-cache iproute2 iptables >/tmp/apk.log 2>&1');
+  ex('snd', 'tc qdisc add dev eth0 root handle 1: prio && tc qdisc add dev eth0 parent 1:3 handle 30: netem delay 150ms && tc filter add dev eth0 parent 1:0 protocol ip handle 1 fw flowid 1:3');
+  const pk = ex('snd', 'apk list -I 2>/dev/null | grep -E "^(iproute2|iptables)-[0-9]" | cut -d" " -f1 | tr "\\n" " "').trim();
+  return 'kernel ' + ex('snd', 'uname -r').trim() + ' | node ' + ex('snd', 'node -v').trim() + ' | ' + pk + ' | 혼잡 제어 ' + ex('snd', 'sysctl -n net.ipv4.tcp_congestion_control').trim();
+}
 
-async function tcp(recv) {
-  const chunks = []; let conn = null, server = null, port;
+function runOne(proto, recv, mode) {
+  ex('rcv', 'pkill -x node; iptables -F INPUT; rm -f /tmp/r.txt; true');
+  ex('snd', 'iptables -t mangle -F OUTPUT');
+  if (mode === 'loss') ex('rcv', 'iptables -A INPUT ' + MATCH[proto] + ' -m string --string CD --algo bm -m statistic --mode nth --every 1000000 --packet 0 -j DROP');
+  if (mode === 'reorder') ex('snd', 'iptables -t mangle -A OUTPUT ' + MATCH[proto] + ' -m string --string CD --algo bm -j MARK --set-mark 1');
   if (recv) {
-    server = net.createServer({ pauseOnConnect: true }, c => { conn = c; c.on('data', d => chunks.push(d.toString())); c.on('error', () => {}); });
-    await new Promise(r => server.listen(0, HOST, r)); port = server.address().port;
-  } else port = await closedTcpPort();
-  const socket = net.connect(port, HOST); socket.setNoDelay(true);
-  let err = 'none', sent = 0;
-  const connected = await new Promise(r => { socket.once('connect', () => r(true)); socket.once('error', e => { err = e.code; r(false); }); });
-  if (connected) {
-    for (const p of PARTS) { await new Promise(r => socket.write(p, e => { if (e) err = e.code; else sent++; r(); })); await wait(50); }
-    conn.resume(); await wait(150);                      // 이제서야 받는 프로그램이 읽기 시작한다
+    sh(['exec', '-d', N + 'rcv', 'sh', '-c', 'node /probe/udp_side.js recv ' + proto + ' 9000 > /tmp/r.txt 2>&1']);
+    let ready = false;
+    for (let i = 0; i < 50 && !(ready = /LISTEN/.test(quiet(['exec', N + 'rcv', 'cat', '/tmp/r.txt']))); i++) pause(0.1);
+    if (!ready) throw new Error('받는 프로그램이 뜨지 않음: ' + quiet(['exec', N + 'rcv', 'cat', '/tmp/r.txt']));
   }
-  socket.destroy(); if (conn) conn.destroy(); if (server) await new Promise(r => server.close(r));
-  return [connected ? 'connected' : 'failed', sent, err, JSON.stringify(chunks)];
-}
-
-// 받는 프로그램(UDP): 다른 스레드에서 bind한 뒤 0.4초 동안 멈춰 있다가(그동안 온 것은 운영체제가 보관) 읽는다
-function udpReceiver(late) {
-  const w = new Worker(`
-    const { parentPort, workerData } = require('worker_threads'), dgram = require('dgram');
-    const s = dgram.createSocket('udp4'), got = [];
-    s.on('message', m => got.push(m.toString()));
-    s.bind(0, '127.0.0.1', () => {
-      parentPort.postMessage({ port: s.address().port });
-      if (workerData.late) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
-      setTimeout(() => { parentPort.postMessage({ got }); s.close(); }, workerData.late ? 200 : 600);
-    });`, { eval: true, workerData: { late } });
-  return { port: new Promise(r => w.once('message', m => r(m.port))), result: () => new Promise(r => w.once('message', m => r(m.got))), done: new Promise(r => w.once('exit', r)) };
-}
-// 네트워크 흉내: 받은 데이터그램을 받는 쪽으로 넘기되, loss면 두 번째를 버리고 reorder면 두 번째를 세 번째 뒤에 넘긴다
-async function relay(mode, toPort) {
-  const s = dgram.createSocket('udp4'); let k = 0, held = null;
-  s.on('message', m => { k++; if (k === 2 && mode === 'loss') return; if (k === 2 && mode === 'reorder') { held = m; return; } s.send(m, toPort, HOST, () => { if (k === 3 && held) { const h = held; held = null; setTimeout(() => s.send(h, toPort, HOST), 30); } }); });
-  await new Promise(r => s.bind(0, HOST, r));
-  return s;
-}
-async function udp(recv, mode) {
-  let rx = null, mid = null, port;
-  if (recv) { rx = udpReceiver(mode === 'ok'); port = await rx.port; if (mode !== 'ok') { mid = await relay(mode, port); port = mid.address().port; } }
-  else port = await closedUdpPort();
-  const socket = dgram.createSocket('udp4'); let err = 'none', sent = 0;
-  socket.on('error', e => { err = e.code; });
-  for (const p of PARTS) { await new Promise(r => socket.send(p, port, HOST, e => { if (e) err = e.code; else sent++; r(); })); await wait(50); }
-  const got = rx ? await rx.result() : (await wait(300), []);
-  socket.close(); if (mid) mid.close(); if (rx) await rx.done;
-  return ['none', sent, err, JSON.stringify(got)];
+  const re0 = +ex('snd', "nstat -az TcpRetransSegs | awk '/TcpRetransSegs/{print $2}'").trim();
+  const tx = JSON.parse(ex('snd', 'node /probe/udp_side.js send ' + proto + ' ' + S + '20 9000').trim().split('\n').pop());
+  const re1 = +ex('snd', "nstat -az TcpRetransSegs | awk '/TcpRetransSegs/{print $2}'").trim();
+  let got = [];
+  if (recv) {
+    let txt = '';
+    for (let i = 0; i < 60; i++) { txt = quiet(['exec', N + 'rcv', 'cat', '/tmp/r.txt']); if (/\{"got"/.test(txt)) break; pause(0.1); }
+    got = JSON.parse(txt.split('\n').filter(l => l.startsWith('{"got"'))[0]).got;
+  }
+  const dropped = mode === 'loss' ? +ex('rcv', "iptables -L INPUT -v -n -x | awk '/DROP/{print $1}'").trim() : 0;
+  const delayed = mode === 'reorder' ? +ex('snd', "iptables -t mangle -L OUTPUT -v -n -x | awk '/MARK/{print $1}'").trim() : 0;
+  return [tx.conn, tx.sent, tx.err, JSON.stringify(got), 'retrans=' + (re1 - re0), 'dropped=' + dropped, 'delayed=' + delayed];
 }
 
 (async () => {
-  const out = ['# TCP와 UDP: Node.js ' + process.version + ' (' + process.platform + '), 127.0.0.1에서 실행. 조합마다 ' + REPEAT + '번 실행해 매번 같은 결과인지 확인', '# proto|recv|net => 연결 결과|오류 없이 끝난 보내기|보내는 쪽이 받은 오류|받는 프로그램이 읽은 덩어리'];
-  for (const proto of ['tcp', 'udp']) for (const recv of ['on', 'off']) for (const mode of recv === 'on' ? ['ok', 'loss', 'reorder'] : ['ok']) {
-    const key = proto + '|' + recv + '|' + mode;
-    if (proto === 'tcp' && mode !== 'ok') { out.push(key + ' => (실행으로 재현하지 않음: 문서 기준)'); continue; }
-    const seen = new Set();
-    for (let i = 0; i < REPEAT; i++) seen.add((proto === 'tcp' ? await tcp(recv === 'on') : await udp(recv === 'on', mode)).join('|'));
-    out.push(key + ' => ' + (seen.size === 1 ? [...seen][0] : '(실행마다 다름) ' + [...seen].join(' // ')));
-  }
+  cleanup();
+  const out = [];
+  try {
+    out.push('# TCP와 UDP: ' + setup() + ' | 리눅스 컨테이너 두 개(같은 Docker 네트워크)에서 실행. 조합마다 ' + REPEAT + '번 실행해 매번 같은 결과인지 확인');
+    out.push('# proto|recv|net => 연결 결과|오류 없이 끝난 보내기|보내는 쪽이 받은 오류|받는 프로그램이 읽은 덩어리|보내는 쪽 재전송|버린 패킷|늦춘 패킷');
+    for (const proto of ['tcp', 'udp']) for (const recv of ['on', 'off']) for (const mode of recv === 'on' ? ['ok', 'loss', 'reorder'] : ['ok']) {
+      const key = proto + '|' + recv + '|' + mode, seen = new Map();
+      for (let i = 0; i < REPEAT; i++) { const r = runOne(proto, recv === 'on', mode).join('|'); seen.set(r, (seen.get(r) || 0) + 1); }
+      out.push(key + ' => ' + (seen.size === 1 ? [...seen.keys()][0] : '(실행마다 다름) ' + [...seen].map(([k, n]) => k + ' x' + n).join(' // ')));
+      console.log(out[out.length - 1]);
+    }
+  } finally { cleanup(); }
   fs.writeFileSync(path.join(__dirname, 'udp_probe.out.txt'), out.join('\n') + '\n');
-  console.log(out.join('\n'));
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch(e => { console.error(e); cleanup(); process.exit(1); });

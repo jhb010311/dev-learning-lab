@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=39830f0389">
+<link rel="stylesheet" href="../../app.css?v=53825446c8">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>왜 생겼나</b> — IP 네트워크는 패킷을 최선을 다해 전달할 뿐이라, 도중에 사라지거나 순서가 바뀌거나 겹쳐 도착해도 알려 주지 않는다. TCP는 번호 매기기, 확인 응답, 재전송, 순서 맞추기를 운영체제가 맡아 처리하게 해서, 애플리케이션은 유실을 챙기지 않고 파일을 읽고 쓰듯 데이터를 주고받을 수 있게 한다.</p>
 <p><b>지금 어디에 쓰나</b> — 자바에서 Socket을 열거나 JDBC로 DB에 접속하거나 RestClient로 다른 서버를 부를 때 그 아래에서 TCP 연결이 맺어진다. 연결을 맺는 데 왕복 시간이 들어서 커넥션 풀이나 keep-alive로 맺어 둔 연결을 다시 쓴다. 조금 빠지는 것보다 늦게 오는 것이 더 나쁜 음성 통화나 실시간 대전 게임은 주로 UDP를 쓴다.</p>
 <p>TCP는 데이터를 보내기 전에 연결을 맺고, 보낸 데이터를 어디까지 받았는지 확인을 받습니다. 확인이 오지 않으면 다시 보냅니다. UDP는 그런 절차 없이 그냥 보냅니다.</p>
-<p>문서·표준 대조 · TCP 표준(RFC 9293)</p>
+<p>실행으로 대조 · 리눅스 커널 6.18의 TCP·UDP(Docker 리눅스 컨테이너 두 개, JDK 21)로 다섯 가지 조합을 실행하고, iptables로 SYN과 데이터 조각을 버려 tcpdump로 잡은 패킷의 seq·ack와 재전송을 대조</p>
 <h2>이 실습에 나오는 개념</h2>
 <dl>
 <dt>TCP와 UDP</dt>
@@ -61,6 +61,7 @@
 <li>데이터를 조각내어 번호를 붙여 보냅니다.</li>
 <li>서버가 &quot;106번까지 받았다, 다음은 107번&quot;이라고 확인합니다.</li>
 <li>두 번째 조각을 보냅니다.</li>
+<li>서버가 &quot;112번까지 받았다, 다음은 113번&quot;이라고 확인합니다.</li>
 <li>세 번째 조각을 보냅니다.</li>
 <li>서버가 &quot;115번까지 다 받았다&quot;고 확인합니다.</li>
 <li>보낼 것이 끝나면 양쪽이 각각 &quot;나는 끝났다(FIN)&quot;를 보내고 확인받아 연결을 닫습니다.</li>
@@ -71,14 +72,17 @@
 <li>받는 쪽이 처리할 수 있는 만큼만 보내도록 조절하는 것이 흐름 제어, 네트워크가 막히면 보내는 속도를 줄이는 것이 혼잡 제어입니다. 유실이 생기면 TCP는 네트워크가 막혔다고 보고 속도를 낮춥니다.</li>
 </ul>
 <h2>코드</h2>
-<pre>// TCP: 연결을 맺은 뒤 보낸다 (메서드 안의 줄만 보임. 클래스·메서드 선언, import, data 준비는 생략)
-Socket socket = new Socket(&quot;shop.example&quot;, 443);   // 여기서 3-way handshake
+<pre>// TCP: 연결을 맺은 뒤 보낸다 (메서드 안의 줄만 보임. 클래스·메서드 선언, import, parts·address 준비는 생략)
+Socket socket = new Socket(address, 9000);     // 여기서 3-way handshake
+socket.setTcpNoDelay(true);                    // 조각을 모아 두지 않고 바로 보낸다
 OutputStream out = socket.getOutputStream();
-out.write(data);                               // 운영체제가 조각내어 보내고
-                                               // 확인, 재전송, 순서 맞추기를 처리
+for (byte[] part : parts) {
+    out.write(part);                           // 운영체제가 번호를 붙여 보내고
+    Thread.sleep(50);                          // 확인, 재전송, 순서 맞추기를 처리
+}
 socket.close();                                // 연결 종료</pre>
 <h2>이 모형의 전제</h2>
-<p>&quot;안녕하세요&quot;를 세 조각으로 나눠 보내는 작은 예입니다. 번호(seq, ack)는 이해를 돕기 위한 임의의 값이고 한글 한 글자를 3바이트로 계산했습니다. 재전송 시점은 단순화했습니다. 실제 TCP는 타이머 만료 외에 같은 확인 응답이 세 번 거듭 오면 바로 재전송하는 방식도 함께 씁니다. 3-way handshake와 재전송의 원리는 TCP 표준(RFC 9293)을 따랐습니다.</p>
+<p>&quot;안녕하세요&quot;를 &quot;안녕&quot;, &quot;하세&quot;, &quot;요&quot; 세 조각(UTF-8로 6, 6, 3바이트)으로 0.05초 간격으로 나눠 보내는 작은 예입니다. 번호(seq, ack)는 클라이언트의 처음 번호를 100, 서버의 처음 번호를 300으로 놓은 예이고, 실제 처음 번호는 연결마다 무작위로 정해집니다. 다섯 가지 조합 모두를 실제 리눅스 커널(6.18)의 TCP와 UDP로 실행해 대조했습니다. Docker의 리눅스 컨테이너 두 개(eclipse-temurin:21-jre, JDK 21)를 같은 네트워크에 두고 화면의 코드와 같은 구조의 자바 프로그램으로 보냈고, 서버 쪽 iptables로 첫 SYN 하나 또는 &quot;하세&quot;를 실은 첫 패킷 하나를 버렸습니다. 클라이언트 쪽 tcpdump로 오간 패킷을 모두 적어, 처음 번호를 빼고 100과 300을 더한 번호가 화면의 seq, ack와 같은 차례로 나오는지 보았습니다(조합마다 세 번 실행해 매번 같은 결과). 받은 쪽은 매번 &quot;안녕하세요&quot;(UDP에서 두 번째 조각이 사라지면 &quot;안녕요&quot;)를 받았고, 재전송 수는 캡처와 커널의 재전송 카운터가 같았습니다. SYN이 사라졌을 때 두 SYN 사이는 이 실행에서 약 1.0초였습니다(리눅스의 처음 재전송 시간 1초). 또 실패하면 기다리는 시간을 두 배씩 늘린다는 것은 실행하지 않았고 RFC 6298 5.5절을 따랐습니다. 두 번째 조각이 사라졌을 때 리눅스는 타이머가 끝나기를 기다리지 않고, 세 번째 조각을 받았다는 표시(SACK)가 실린 같은 확인 응답 한 번을 보고 바로 다시 보냈습니다. 표준에 적힌 &quot;같은 확인 응답이 세 번 거듭 오면 바로 재전송&quot;(RFC 5681)보다 빠른 리눅스의 방식(RACK, RFC 8985)입니다. 서버는 조각마다 확인 응답을 보냈고, 끝에는 양쪽이 FIN을 주고받았습니다. 3-way handshake와 재전송의 원리는 TCP 표준(RFC 9293)을 따릅니다.</p>
 <p>앞 실습: <a href="../../lab/socket/">소켓과 포트</a> · 다음 실습: <a href="../../lab/udp/">TCP와 UDP</a></p>
   </div>
 
@@ -171,6 +175,6 @@ socket.close();                                // 연결 종료</pre>
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=39830f0389"></script>
+<script src="../../app.js?v=53825446c8"></script>
 </body>
 </html>

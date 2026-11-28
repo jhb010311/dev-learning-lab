@@ -60,7 +60,7 @@ Lab.verify({
   container: ['doc', 'Docker와 리눅스 커널 문서'],
   compidx: ['run', 'MySQL 8.4에서 서른두 가지 조합을 실행해 대조 (EXPLAIN, Handler_read 값)'],
   oauth: ['run', '네 가지 상황을 127.0.0.1에 띄운 스프링 시큐리티 7.1.1의 OAuth2 클라이언트(화면의 application.yml), OAuth 2.0 인가 서버, 리소스 서버로 실행해 오간 요청의 순서와 경로, 매개변수, 결과를 대조. 실제 카카오에는 접속하지 않았고, state를 검증하지 않았을 때의 결과는 RFC 6749를 따름'],
-  tcp: ['doc', 'TCP 표준(RFC 9293)'],
+  tcp: ['run', '리눅스 커널 6.18의 TCP·UDP(Docker 리눅스 컨테이너 두 개, JDK 21)로 다섯 가지 조합을 실행하고, iptables로 SYN과 데이터 조각을 버려 tcpdump로 잡은 패킷의 seq·ack와 재전송을 대조'],
   config: ['run', '스프링 부트 4.1.1로 32가지 조합을 실행해 대조'],
   realtime: ['run', '스프링 부트 4.1.1(DeferredResult·SseEmitter·TextWebSocketHandler)과 Chrome 158로 화면의 서버·브라우저 코드를 실행해 72가지 조합의 요청 수·빈 응답·알림 도착 차례·열린 통로를 대조. 프록시와 여러 서버 구성은 표준·문서'],
   autoconf: ['run', '화면의 구성(스타터의 jar만 둔 클래스패스, application.yml, MyConfig)을 스프링 부트 4.1.1로 --debug 실행해 예순네 가지 조합을 조건 평가 보고서·등록된 빈과 대조(MySQL 8.4.11)'],

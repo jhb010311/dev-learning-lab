@@ -1,1 +1,1 @@
-Lab.verify({ udp: ['part', 'Node.js 24의 net, dgram 모듈로 127.0.0.1에서 여덟 가지 조합 가운데 여섯 가지를 실행해 대조. TCP의 유실과 순서 바뀜 두 가지는 RFC 9293 기준'] });
+Lab.verify({ udp: ['run', '리눅스 커널 6.18의 TCP와 UDP(Docker 리눅스 컨테이너 두 개, Node.js 22의 net, dgram 모듈)로 여덟 가지 조합을 모두 실행해 대조. 유실은 iptables, 순서 바뀜은 tc netem으로 만듦'] });

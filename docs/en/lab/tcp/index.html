@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://jhb010311.github.io/dev-learning-lab/img/lab-en.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="../../app.css?v=47b3584814">
+<link rel="stylesheet" href="../../app.css?v=987507bd39">
 <noscript><style>#pre { display: block; max-width: 76ch; }</style></noscript>
 </head>
 <body>
@@ -34,7 +34,7 @@
 <p><b>Why it exists</b> — An IP network only delivers packets on a best-effort basis, and does not tell you if they vanish on the way, change order, or arrive in duplicate. TCP has the operating system handle numbering, acknowledgments, retransmission, and reordering, so that an application can exchange data like reading and writing a file, without taking care of loss.</p>
 <p><b>Where it's used today</b> — When you open a Socket in Java, connect to a DB with JDBC, or call another server with RestClient, a TCP connection is made underneath. Making a connection takes a round-trip time, so connections made earlier are reused through a connection pool or keep-alive. Voice calls and real-time games, where arriving late is worse than losing a little, mainly use UDP.</p>
 <p>TCP establishes a connection before it sends data, and it receives acknowledgments that tell it how far the data has been received. If no acknowledgment arrives, it sends the data again. UDP sends without any of that procedure.</p>
-<p>Checked against documentation and standards · Checked against the TCP specification (RFC 9293)</p>
+<p>Checked against real execution · All five combinations were run with the TCP and UDP of Linux kernel 6.18 (two Docker Linux containers, JDK 21); iptables dropped a SYN or a data segment, and the seq and ack numbers and retransmissions of the packets captured with tcpdump were checked</p>
 <h2>Concepts in this lab</h2>
 <dl>
 <dt>TCP and UDP</dt>
@@ -61,6 +61,7 @@
 <li>It splits the data into segments, numbers them, and sends them.</li>
 <li>The server acknowledges: &quot;I have received up to 106, so send 107 next.&quot;</li>
 <li>It sends the second segment.</li>
+<li>The server acknowledges: &quot;I have received everything up to 112; next is 113.&quot;</li>
 <li>It sends the third segment.</li>
 <li>The server acknowledges: &quot;I have received everything up to 115.&quot;</li>
 <li>When there is nothing left to send, each side sends &quot;I am finished (FIN),&quot; has it acknowledged, and closes the connection.</li>
@@ -71,14 +72,17 @@
 <li>Flow control adjusts the sending so that it does not exceed what the receiver can handle, and congestion control slows the sending down when the network is congested. When a loss occurs, TCP assumes the network is congested and lowers its sending rate.</li>
 </ul>
 <h2>Code</h2>
-<pre>// TCP: connect first, then send (only the lines inside a method are shown; class, method declaration, imports, and the setup of data omitted)
-Socket socket = new Socket(&quot;shop.example&quot;, 443);   // the three-way handshake happens here
+<pre>// TCP: connect first, then send (only the lines inside a method are shown; class, method declaration, imports, and the setup of parts and address omitted)
+Socket socket = new Socket(address, 9000);     // the three-way handshake happens here
+socket.setTcpNoDelay(true);                    // send each piece right away instead of collecting them
 OutputStream out = socket.getOutputStream();
-out.write(data);                               // the operating system splits it into segments and
-                                               // handles acknowledgment, retransmission, and ordering
+for (byte[] part : parts) {
+    out.write(part);                           // the operating system numbers and sends it, and
+    Thread.sleep(50);                          // handles acknowledgment, retransmission, and ordering
+}
 socket.close();                                // close the connection</pre>
 <h2>Assumptions of this model</h2>
-<p>This is a small example in which &quot;Hello, world!!!&quot; is split into three pieces and sent. The numbers (seq, ack) are arbitrary values chosen to make the example easier to follow, and each character is counted as 1 byte (ASCII text), so the three pieces are 6, 6, and 3 bytes. The timing of retransmission is simplified. Besides the timer expiring, real TCP also retransmits right away when the same acknowledgment arrives three times in a row (three duplicate ACKs). The principles of the three-way handshake and of retransmission follow the TCP specification (RFC 9293).</p>
+<p>This is a small example in which &quot;Hello, world!!!&quot; is split into three pieces and sent at 0.05-second intervals. Each character is counted as 1 byte (ASCII text), so the three pieces are 6, 6, and 3 bytes. The numbers (seq, ack) take the client's initial number as 100 and the server's as 300; real initial numbers are chosen at random for each connection. All five combinations were run with the TCP and UDP of a real Linux kernel (6.18) and checked against the model. Two Docker Linux containers (eclipse-temurin:21-jre, JDK 21) were put on the same network and sent with a Java program built like the code on screen (the check sent a Korean greeting in pieces of the same sizes, 6, 6, and 3 bytes in UTF-8), and iptables on the server side dropped the first SYN or the first packet that carried the second piece. tcpdump on the client side recorded every packet, and the check confirmed that the numbers, with the initial number subtracted and 100 and 300 added, appear in the same order as the seq and ack on screen (each combination was run three times, with the same result every time). The receiver got the whole text every time (with UDP and a lost second piece, the text without the middle), and the number of retransmissions in the capture equaled the kernel's retransmission counter. When the SYN was lost, the two SYNs were about 1.0 second apart in this run (the initial retransmission time of Linux is 1 second). That the waiting time doubles after each further failure was not run; it follows RFC 6298 section 5.5. When the second piece was lost, Linux did not wait for the timer; it sent the piece again as soon as it saw one duplicate acknowledgment carrying a note (SACK) that the third piece had arrived. That is the Linux method (RACK, RFC 8985), faster than the &quot;retransmit right away after three duplicate acknowledgments&quot; written in the standard (RFC 5681). The server acknowledged each piece, and at the end both sides exchanged FIN. The principles of the three-way handshake and of retransmission follow the TCP specification (RFC 9293).</p>
 <p>Previous lab: <a href="../../lab/socket/">Sockets and ports</a> · Next lab: <a href="../../lab/udp/">TCP and UDP</a></p>
   </div>
 
@@ -171,6 +175,6 @@ socket.close();                                // close the connection</pre>
   <p id="glpop-d"></p>
   <div class="glfoot" id="glpop-f"></div>
 </div>
-<script src="../../app.js?v=47b3584814"></script>
+<script src="../../app.js?v=987507bd39"></script>
 </body>
 </html>

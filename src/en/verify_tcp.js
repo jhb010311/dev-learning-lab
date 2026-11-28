@@ -1,1 +1,1 @@
-Lab.verify({ tcp: ['doc', 'Checked against the TCP specification (RFC 9293)'] });
+Lab.verify({ tcp: ['run', 'All five combinations were run with the TCP and UDP of Linux kernel 6.18 (two Docker Linux containers, JDK 21); iptables dropped a SYN or a data segment, and the seq and ack numbers and retransmissions of the packets captured with tcpdump were checked'] });
